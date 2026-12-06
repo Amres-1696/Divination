@@ -469,8 +469,9 @@ body.view-home .site { min-height: 0; height: 100svh; }
 .home-main { width: min(400px, 100%); text-align: center; }
 /* 备案号贴着图框底边，不占首页那一屏的版面 */
 .site-foot { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: var(--fs-1); line-height: 1.4; }
-.site-foot a { color: var(--ink-3); text-decoration: none; transition: color var(--t-hover) ease; }
+.site-foot a { color: var(--ink-3); text-decoration: none; white-space: nowrap; transition: color var(--t-hover) ease; }
 .site-foot a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.site-foot-sep { margin: 0 .6em; color: var(--ink-3); opacity: .6; }
 .home-main > * { transition: opacity .35s ease, transform .5s var(--ease-out); }
 /* 首次打开、脚本还没接手时先不露首页内容：否则未装好的原生下拉框等会先闪一下，接着入场动画又从头放一遍 */
 body.intro .home-view:not(.entering) .home-main > * { opacity: 0; }
