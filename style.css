@@ -472,6 +472,7 @@ body.view-home .site { min-height: 0; height: 100svh; }
 .site-foot a { color: var(--ink-3); text-decoration: none; white-space: nowrap; transition: color var(--t-hover) ease; }
 .site-foot a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .site-foot-sep { margin: 0 .6em; color: var(--ink-3); opacity: .6; }
+.site-foot-badge { width: 13px; height: 14px; margin-right: .3em; vertical-align: -2px; }
 .home-main > * { transition: opacity .35s ease, transform .5s var(--ease-out); }
 /* 首次打开、脚本还没接手时先不露首页内容：否则未装好的原生下拉框等会先闪一下，接着入场动画又从头放一遍 */
 body.intro .home-view:not(.entering) .home-main > * { opacity: 0; }
