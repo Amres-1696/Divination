@@ -1,0 +1,20 @@
+# 换行符统一成 LF。
+# 这个仓库里几十个文件在 git status 里显示 modified，实际只是 CRLF→LF 的差异，内容没变。
+# 有了这一份，Windows 上 checkout 出来的也是 LF，那批「假修改」就不会再出现，
+# tests/regressions.test.cjs 里那些依赖 \n 的正则也不会因为换行符被改回 CRLF 而失效。
+* text=auto eol=lf
+
+# 二进制一律不碰。text=auto 本身会探测，但这里显式写死，
+# 免得以后有人加了 -text 之类的属性把字体、图片压坏。
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.mp3   binary
+*.wav   binary
+*.ogg   binary
