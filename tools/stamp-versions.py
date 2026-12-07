@@ -20,12 +20,14 @@ def digest(rel):
 
 def stamp(rel):
     path = os.path.join(ROOT, rel)
-    with open(path, encoding='utf-8') as f:
+    # newline='' 关掉换行符转换：不加的话 Windows 上写回时会把整份文件改成 CRLF，
+    # 一次只改几行版本号的脚本会变成「全文重写」，git diff 和测试里的正则都跟着遭殃。
+    with open(path, encoding='utf-8', newline='') as f:
         text = f.read()
     base = os.path.dirname(rel)
     new = REF.sub(lambda m: f'{m.group(1)}{m.group(2)}?v={digest(os.path.normpath(os.path.join(base, m.group(2))))}{m.group(3)}', text)
     if new != text:
-        with open(path, 'w', encoding='utf-8') as f:
+        with open(path, 'w', encoding='utf-8', newline='') as f:
             f.write(new)
     return len(REF.findall(text))
 

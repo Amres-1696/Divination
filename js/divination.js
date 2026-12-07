@@ -464,6 +464,14 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
         if (savedAi) {
             aiBody.innerHTML = '<div class="ai-reading-text"></div>';
             aiBody.querySelector('.ai-reading-text').textContent = savedAi;
+        } else if (typeof TG !== 'undefined' && TG.isMiniApp) {
+            // Telegram 里不判断任何本地配置：接口地址、Key、模型全在服务端，
+            // 解卦就是这个产品本身，直接给按钮；开了自动解读就直接跑
+            if (aiSettings.autoRun || (readingContext.historyId && _aiByRecord.has(readingContext.historyId))) {
+                runAiReading(gua, change, question, aiBody, readingContext);
+            } else {
+                offerAiReading(gua, change, question, aiBody, readingContext);
+            }
         } else if (!aiSettings.enabled) {
             offerAiCopy(gua, change, question, aiBody, readingContext);
         } else if (typeof aiReady === 'function' && !aiReady()) {

@@ -88,6 +88,10 @@ function haptic(ms) { if (navigator.vibrate) navigator.vibrate(ms || 15); }
 function showToast(msg, type) {
     type = type || 'info'; // 'info' | 'success' | 'error'
     const container = document.getElementById('toastContainer');
+    // 同一条消息短时间内重复出现，就换掉上一条，别再叠一条；
+    // 最多同时留两条，否则连续点几次支付又取消，会叠出一摞「订单取消了」压在正文上
+    [...container.children].forEach(old => { if (old.textContent === msg) old.remove(); });
+    while (container.children.length >= 2) container.firstElementChild.remove();
     const el = document.createElement('div');
     el.className = 'toast' + (type === 'error' ? ' toast-error' : type === 'success' ? ' toast-success' : '');
     el.textContent = msg;

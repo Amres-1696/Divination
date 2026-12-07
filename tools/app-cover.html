@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- 生成 Telegram Mini App 封面（640×360）的底稿，是 og.html 的紧凑版：
+     画法、配色、先天圆图的排布全部沿用，只是为了横版小卡片重新调了尺度和留白。
+     截图：msedge --headless=new --disable-gpu --hide-scrollbars --window-size=640,360
+           --screenshot=app-cover.png tools/app-cover.html -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  @font-face { font-family: "ZCOOL XiaoWei"; src: url("../fonts/ZCOOLXiaoWei-subset.woff2") format("woff2"); }
+  @font-face { font-family: "Noto Serif SC"; src: url("../fonts/NotoSerifSC-subset.woff2") format("woff2"); }
+  html, body { margin: 0; }
+  body { width: 640px; height: 360px; overflow: hidden; color: #EEF2F7; font-family: "Noto Serif SC", "Songti SC", serif;
+    background: radial-gradient(120% 90% at 30% 40%, #22508F 0%, #1A3D72 55%, #102B53 100%); position: relative; }
+  .grid { position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(238,242,247,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(238,242,247,.06) 1px, transparent 1px);
+    background-size: 20px 20px; }
+  .frame { position: absolute; inset: 14px; border: 1px solid rgba(238,242,247,.32); }
+  .ring { position: absolute; left: 160px; top: 18px; width: 320px; height: 320px; }
+  .text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  h1 { margin: 0 0 0 .12em; font-family: "ZCOOL XiaoWei", serif; font-weight: 400; font-size: 74px; letter-spacing: .12em; line-height: 1; }
+  .sub { margin: 12px 0 0 .32em; font-size: 15px; letter-spacing: .32em; color: #C9D5E6; }
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<div class="frame"></div>
+<svg class="ring" viewBox="-280 -280 560 560" id="ring"></svg>
+<div class="text"><h1>天衍</h1><div class="sub">周易起卦</div></div>
+<script>
+  // 先天圆图：乾在正上，左半圈乾→复，右半圈姤→坤（与 js/glyphs.js 的 circleAngle 一致）
+  const ring = document.getElementById('ring');
+  const step = 180 / 32, R = 226, W = 30, H = 4, G = 2.2;
+  let s = '<circle r="252" fill="none" stroke="rgba(238,242,247,.26)"/><circle r="196" fill="none" stroke="rgba(238,242,247,.16)"/>';
+  for (let v = 0; v < 64; v++) {
+    const deg = v >= 32 ? -((63 - v) + 0.5) * step : ((31 - v) + 0.5) * step;
+    let bars = '';
+    for (let i = 0; i < 6; i++) {
+      const yang = (v >> (5 - i)) & 1;   // 第 i 爻（自初爻起），与 js/glyphs.js 的 shaoBit 一致
+      const y = -R - 14 + (5 - i) * (H + G);
+      bars += yang ? `<rect x="${-W / 2}" y="${y}" width="${W}" height="${H}"/>`
+                   : `<rect x="${-W / 2}" y="${y}" width="${W * .42}" height="${H}"/><rect x="${W * .08}" y="${y}" width="${W * .42}" height="${H}"/>`;
+    }
+    s += `<g transform="rotate(${deg.toFixed(3)})" fill="${v === 63 ? '#FF8A5C' : 'rgba(238,242,247,.8)'}">${bars}</g>`;
+  }
+  ring.innerHTML = s;
+</script>
+</body>
+</html>

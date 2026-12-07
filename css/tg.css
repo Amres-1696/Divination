@@ -1,0 +1,178 @@
+/* tg.css —— 只在 Telegram Mini App 里生效的覆盖层
+   文件本身总是加载，但全部规则都挂在 html.tg-app 下，所以普通浏览器打开时一条都不命中。
+   这里只做三件事：让出 Telegram 顶栏和安全区、按 viewportStableHeight 算高度、去掉会造成误触的滚动行为。 */
+
+html.tg-app {
+  --tg-safe-top: 0px;
+  --tg-safe-bottom: 0px;
+  overscroll-behavior: none;
+}
+
+/* 顶栏原本贴在蓝色图框上沿，Mini App 里要再往下让出 Telegram 自己的标题条 */
+html.tg-app .masthead {
+  top: calc(var(--frame) + var(--tg-safe-top));
+}
+
+/* 整页高度改成 Telegram 给的稳定视口高度，键盘弹起不会把页面顶飞 */
+html.tg-app .site {
+  min-height: calc(var(--tg-vh, 100vh) - var(--tg-safe-top));
+  padding-top: calc(var(--frame) + var(--head-h) + var(--tg-safe-top));
+  padding-bottom: var(--tg-safe-bottom);
+}
+
+/* 蓝图外框和安全区对齐，底部那条不会被 iPhone 的横条压住 */
+html.tg-app .frame {
+  top: var(--tg-safe-top);
+  bottom: var(--tg-safe-bottom);
+}
+
+/* 首页满屏那一块也按同样的高度收 */
+html.tg-app .home-view,
+html.tg-app .result-view {
+  height: calc(var(--tg-vh, 100vh) - var(--head-h) - var(--frame) * 2 - var(--tg-safe-top));
+  min-height: calc(var(--tg-vh, 100vh) - var(--head-h) - var(--frame) * 2 - var(--tg-safe-top));
+}
+
+/* 底部固定元素往上挪一点，避开系统手势条 */
+html.tg-app .site-foot {
+  bottom: calc(10px + var(--tg-safe-bottom));
+}
+
+html.tg-app .back-to-top {
+  bottom: calc(var(--gutter) + var(--tg-safe-bottom));
+}
+
+/* 提示条同理，否则「已取消支付」这类消息会压在手势条上 */
+html.tg-app .toast-container {
+  bottom: calc(var(--frame) + 22px + var(--tg-safe-bottom));
+}
+
+/* 全屏弹层底部补安全区 */
+html.tg-app .history-panel,
+html.tg-app .share-box {
+  padding-bottom: calc(1rem + var(--tg-safe-bottom));
+}
+
+/* Mini App 里没有地址栏，下拉刷新会把整页重载掉，禁掉 */
+html.tg-app body,
+html.tg-app .history-panel,
+html.tg-app .settings-content,
+html.tg-app .archive-body {
+  overscroll-behavior-y: contain;
+}
+
+/* ---------- 额度用完时的购买卡 ----------
+   不另起一套样式：直角、淡细框、四角图上那 8px 长的 L 形角标，
+   全部照抄 style.css 第 151 行给 .btn 定下的制图规则，连变量名都一样（--c / --t），
+   以后改主色时这里跟着一起走，不会掉队。 */
+html.tg-app .credit-packs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+html.tg-app .credit-hint {
+  font-size: var(--fs-2);
+  color: var(--ink-3);
+}
+
+html.tg-app .credit-pack,
+html.tg-app .credit-sub {
+  --c: var(--rule);
+  --t: 8px;
+  background-image:
+    linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+    linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+    linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+    linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c));
+  background-size:
+    var(--t) 1px, 1px var(--t), var(--t) 1px, 1px var(--t),
+    var(--t) 1px, 1px var(--t), var(--t) 1px, 1px var(--t);
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px var(--rule-soft);
+}
+
+html.tg-app .credit-pack {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color var(--t-hover) ease, outline-color var(--t-hover) ease;
+}
+
+/* 用 background-color 而不是 background，后者会把上面那层角标一起清掉 */
+html.tg-app .credit-pack:hover {
+  background-color: rgba(238, 242, 247, .08);
+}
+
+html.tg-app .credit-pack:active {
+  transform: scale(.97);
+}
+
+/* 主力档刻意不给外框。试过 outline 和加粗，都会被读成「这一档已经选中了」，
+   而它其实只是推荐。改用 note 行里的「· 最划算」几个字来说，不动结构 */
+
+html.tg-app .credit-pack-name { font-size: var(--fs-4); line-height: 1.3; }
+html.tg-app .credit-pack-price { font-size: var(--fs-3); color: var(--ink-2); }
+html.tg-app .credit-pack-note { font-size: var(--fs-1); color: var(--ink-3); }
+
+html.tg-app .credit-sub {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 0;
+  text-align: left;
+}
+
+html.tg-app .credit-sub-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+html.tg-app .credit-sub-name { font-size: var(--fs-4); }
+html.tg-app .credit-sub-note { font-size: var(--fs-1); color: var(--ink-3); }
+
+/* ---------- 设置里的 AI 配置 ----------
+   Telegram 里接口地址、Key、模型都在服务端，前端一个字都不该填：
+   「AI 解读」总开关在 TG 分支里根本不读（结果页直接给按钮），填接口那套表单
+   更是网页版才需要的东西，摆在这里只会让人以为解卦要自己配。
+   只留「起卦后自动解读」——它在 TG 里是真的生效的（divination.js 读 autoRun）。 */
+html.tg-app #aiEnableRow,
+html.tg-app #aiEnableHint,
+html.tg-app #aiConfig .ai-profile-bar,
+html.tg-app #aiConfig .ai-field,
+html.tg-app #aiConfig #resetPromptBtn,
+html.tg-app #aiConfig .ai-actions,
+html.tg-app #aiConfig #aiStatus,
+html.tg-app #aiConfig .ai-warn {
+  display: none !important;
+}
+
+/* aiConfig 平时跟着「AI 解读」开关显隐，而那个开关在 TG 里已经收起来了；
+   不强制显示的话自动解读就成了够不着的选项 */
+html.tg-app #aiConfig {
+  display: block !important;
+  margin-top: 0;
+}
+
+/* 这一行现在是这一组里唯一的内容，上面的间距留着会空出一块 */
+html.tg-app #aiConfig .ai-auto-row { margin-top: 0; }

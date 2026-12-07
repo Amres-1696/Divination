@@ -1,0 +1,24 @@
+# 天衍 Telegram 后端 —— Cloudflare Worker
+# 部署：npx wrangler deploy
+# 密钥：npx wrangler secret put BOT_TOKEN / AI_API_KEY / WEBHOOK_SECRET
+
+name = "tianyan-tg"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# 额度存这里。先 npx wrangler kv namespace create KV，把返回的 id 填进来
+[[kv_namespaces]]
+binding = "KV"
+id = "1ed61eb34eec4e6daa34e1f6d00bfbf9"
+
+[vars]
+AI_BASE_URL = "https://api.deepseek.com/v1"
+AI_MODEL = "deepseek-v4-pro"
+# 前端所在域名，用来收窄 CORS；上线后一定改成具体域名，别留 *
+APP_ORIGIN = "https://tianyan-6or.pages.dev"
+APP_URL = "https://tianyan-6or.pages.dev"
+BOT_USERNAME = "the_iching_bot"
+APP_SHORT_NAME = "app"
+
+[observability]
+enabled = true
