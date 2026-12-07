@@ -7,6 +7,7 @@
 一个以蓝晒图纸为视觉基调、把《周易》六十四卦做成交互式占卜体验的纯前端网页应用。
 
 [![在线体验](https://img.shields.io/badge/在线体验-guashen.xyz-1A3D72?style=flat-square)](https://guashen.xyz/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 [![技术栈](https://img.shields.io/badge/Vanilla-HTML%20%2F%20CSS%20%2F%20JS-2B5B84?style=flat-square)](#项目结构)
 [![回归测试](https://img.shields.io/badge/Tests-60%20Passing-2E7D32?style=flat-square)](#测试)
 [![零构建](https://img.shields.io/badge/Build-Zero%20Dependency-5C6BC0?style=flat-square)](#本地运行与部署)
@@ -244,7 +245,9 @@ node --test tests/regressions.test.cjs
 
 ---
 
-## 开源素材致谢
+## 开源协议与素材致谢
+
+本项目主代码基于 [MIT License](LICENSE) 开源；引用的第三方素材各自遵循其原协议：
 
 - 标题与正文字体：**站酷小薇**、**思源宋体**（SIL OFL 授权，详见 `fonts/OFL.txt` 与 `fonts/OFL-NotoSerifSC.txt`）
 - 十二生肖线稿：[OpenMoji](https://openmoji.org)（[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)，`js/zodiac.js` 沿用同协议）
