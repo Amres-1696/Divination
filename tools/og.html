@@ -21,6 +21,10 @@
   .text { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   h1 { margin: 0 0 0 .14em; font-family: "ZCOOL XiaoWei", serif; font-weight: 400; font-size: 150px; letter-spacing: .14em; line-height: 1; }
   .sub { margin: 26px 0 0 .4em; font-size: 26px; letter-spacing: .4em; color: #C9D5E6; }
+  /* 机器人地址放在正中、天衍下面：聊天软件把小卡片裁成正方形时它还在图上。
+     分享图是这个产品唯一免费的传播渠道，图上没地址就白传了。
+     拉丁字母不在两个字体子集里，会落到系统衬线体上，这里把西文栈写前面，免得跟着中文子集一起回退 */
+  .bot { margin: 30px 0 0 0; font-family: Georgia, "Times New Roman", "Noto Serif SC", serif; font-size: 21px; letter-spacing: .08em; color: #A7B8D3; white-space: nowrap; }
   /* 两侧竖排的那句简介，在正方形缩略图之外，只在大卡片里看得到 */
   .side { position: absolute; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl; font-family: "ZCOOL XiaoWei", serif;
     font-size: 32px; letter-spacing: .36em; white-space: nowrap; color: #A7B8D3; }
@@ -38,6 +42,7 @@
 <div class="text">
   <h1>天衍</h1>
   <div class="sub">周易起卦</div>
+  <div class="bot">t.me/the_iching_bot</div>
 </div>
 <!-- 竖排从右往左读，上句放右边 -->
 <div class="side r">心有所惑　掷钱一问</div>

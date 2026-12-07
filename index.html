@@ -10,8 +10,8 @@
     <meta property="og:site_name" content="天衍">
     <meta property="og:title" content="天衍 · 周易起卦">
     <meta property="og:description" content="心有所惑，掷钱一问。六爻既成，卦自有言。">
-    <meta property="og:url" content="https://amres-1696.github.io/Divination/">
-    <meta property="og:image" content="https://amres-1696.github.io/Divination/og.jpg?v=20261124">
+    <meta property="og:url" content="https://tianyan-6or.pages.dev/">
+    <meta property="og:image" content="https://tianyan-6or.pages.dev/og.jpg?v=20261206">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="天衍：周易六十四卦起卦，和先天六十四卦圆图">
@@ -22,6 +22,10 @@
     <!-- 标题字体（站酷小薇子集）随仓库走，提前取，免得「天衍」两个字先以宋体闪一下 -->
     <link rel="preload" href="fonts/ZCOOLXiaoWei-subset.woff2?v=b820063d" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css?v=ecf36c12">
+    <!-- Telegram Mini App 适配层：普通浏览器打开时 html 上不会有 .tg-app，这个文件里一条规则都不命中 -->
+    <link rel="stylesheet" href="css/tg.css?v=72f7e90f">
+    <!-- 后端地址。留空表示与页面同域；后端独立部署在 Worker 上时填它的地址 -->
+    <meta name="tg-api" content="https://tianyan-tg.tianyan6or.workers.dev">
     <!-- 正文字体（思源宋体）本站用到的字在 style.css 里；其余常用字的那一份异步挂上，只有页面上真出现这些字时才下载 -->
     <link rel="stylesheet" href="fonts/NotoSerifSC-ext.css?v=53e4e087" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="fonts/NotoSerifSC-ext.css?v=53e4e087"></noscript>
@@ -69,8 +73,9 @@
         </form>
         <div class="daily-gua" id="dailyGua" role="button" tabindex="0" aria-label="查看今日一卦" style="--k:2"></div>
       </div>
-      <!-- 备案号：工信部要求首页底部可见并链到 beian.miit.gov.cn；公安备案号下来后接在后面 -->
-      <footer class="site-foot"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2024137182号-3</a></footer>
+      <!-- 备案号：工信部要求首页底部可见并链到 beian.miit.gov.cn；公安备案号下来后接在后面。
+           默认不显示，由 js/main.js 按 location.hostname 决定：只在境内域名上露出来 -->
+      <footer class="site-foot" id="siteFoot" hidden><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2024137182号-3</a></footer>
     </section>
     <div id="resultArea" aria-live="polite"></div>
   </main>
@@ -152,12 +157,12 @@
       </div>
       <div class="settings-hint">掷铜钱时放铜钱落地的响动。</div>
     </div>
-    <div class="settings-group" style="--k:4">
-      <div class="settings-row toggle-row">
+    <div class="settings-group" id="aiSettingsGroup" style="--k:4">
+      <div class="settings-row toggle-row" id="aiEnableRow">
         <span class="settings-label">AI 解读</span>
         <label class="toggle-switch"><input type="checkbox" id="settingAiEnabled" aria-label="AI 解读"><span class="toggle-slider"></span><span class="toggle-state" aria-hidden="true"></span></label>
       </div>
-      <div class="settings-hint">起卦后，让 AI 结合你问的事来解这一卦。需要一个兼容 OpenAI 格式的接口。</div>
+      <div class="settings-hint" id="aiEnableHint">起卦后，让 AI 结合你问的事来解这一卦。需要一个兼容 OpenAI 格式的接口。</div>
       <div class="ai-config" id="aiConfig">
         <div class="ai-profile-bar">
           <div class="ai-profile-row">
@@ -241,24 +246,30 @@
         </div>
     </div>
 
+    <!-- Telegram 适配层最先加载：ai.js 靠 TG.isMiniApp 决定走服务端代理还是原来的直连接口 -->
+    <!-- Telegram 官方 SDK：必须在 tg.js 之前加载，window.Telegram.WebApp 和 initData 都是它建起来的。
+         没有它，tg.js 会判定"不在 Telegram 里"，整层适配（视口、安全区、服务端解卦）全部不生效。
+         存成本地文件而不是引 telegram.org，免得 WebView 那边网络不通时白屏 -->
+    <script src="js/telegram-web-app.js"></script>
+    <script src="js/tg.js?v=40eeaecc"></script>
     <script src="data.js?v=3cdbaaa6"></script>
     <!-- app.js 已按领域拆分；顺序即依赖顺序，main.js 必须最后 -->
-    <script src="js/core.js?v=3a6d03e1"></script>
+    <script src="js/core.js?v=6863e795"></script>
     <script src="js/lunar.js?v=60540e2d"></script>
     <script src="js/zodiac.js?v=94525679"></script>
     <script src="js/glyphs.js?v=fb175be5"></script>
     <script src="js/cosmos.js?v=3381c55a"></script>
     <script src="js/coins3d.js?v=8042cb8c"></script>
     <script src="js/ritual.js?v=3e5d0805"></script>
-    <script src="js/ai.js?v=a7f27ce0"></script>
+    <script src="js/ai.js?v=951a835b"></script>
     <script src="js/settings.js?v=d0ad0636"></script>
-    <script src="js/share.js?v=cbfa2e57"></script>
-    <script src="js/history.js?v=535557db"></script>
+    <script src="js/share.js?v=06c4b3bc"></script>
+    <script src="js/history.js?v=4b91ab8a"></script>
     <script src="js/daily.js?v=13963db3"></script>
     <script src="js/track.js?v=2b4cb200"></script>
-    <script src="js/divination.js?v=e963d6e3"></script>
+    <script src="js/divination.js?v=5bb3772b"></script>
     <script src="js/instruments.js?v=6410e47e"></script>
     <script src="js/theme.js?v=d9303705"></script>
-    <script src="js/main.js?v=c0bb8491"></script>
+    <script src="js/main.js?v=d57ec0f1"></script>
 </body>
 </html>

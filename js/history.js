@@ -1,4 +1,31 @@
 // history —— 牌册：localStorage 读写、列表渲染、回看、删除、清空
+//
+// 牌册存在两个地方：localStorage（本地，立刻可读写）和服务端 KV（按 Telegram user id，
+// 换设备不丢）。合并规则和服务端一致——按 id 取并集，删除记墓碑，墓碑压过更早的记录。
+// 不在 Telegram 里打开时，下面所有同步函数都是空操作，牌册只走 localStorage。
+
+const TOMBS_KEY = 'divinationHistoryDeleted';
+
+// 删除墓碑：{ id: 删除时刻 }。只存 id 和时间，不存内容——删掉的东西不该再留着。
+function readTombstones() {
+    try {
+        const raw = localStorage.getItem(TOMBS_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function writeTombstones(tombs) {
+    try { localStorage.setItem(TOMBS_KEY, JSON.stringify(tombs)); } catch (e) { /* 存不了就不存，最坏是删掉的记录从别的设备回来 */ }
+}
+
+// 给一条记录盖上「最后改动时刻」。服务端靠它判断两台设备谁的新。
+function touch(item) {
+    if (item) item.updatedAt = Date.now();
+    return item;
+}
 
 // 历史
 function makeHistoryId() {
@@ -27,7 +54,7 @@ function saveToHistory(question, gua, fullBin, hexLines, change, readingContext 
     try {
         const history = readHistorySafe();
         const id = makeHistoryId();
-        history.unshift({
+        history.unshift(touch({
             id,
             question: question || '心中所念',
             gua: gua[0], symbol: gua[2], title: gua[1],
@@ -38,8 +65,11 @@ function saveToHistory(question, gua, fullBin, hexLines, change, readingContext 
             date: readingContext.date || new Date().toLocaleString('zh-CN'),
             createdAt: readingContext.createdAt || null,
             method: readingContext.method || null
-        });
+        }));
         localStorage.setItem('divinationHistory', JSON.stringify(history.slice(0, HISTORY_MAX)));
+        // 新起的一卦要是之前被删过（同 id 不可能，这里只是防止迁移 id 撞车），把墓碑清掉
+        forgetTombstone(id);
+        syncHistory();
         return id;
     } catch (e) {
         // 牌册满 50 条会自动挤掉最旧的，走到这里是浏览器不让写存储（空间满了、隐私模式等）
@@ -351,6 +381,8 @@ function deleteHistoryItem(id) {
     if (idx !== -1) {
         const removed = history.splice(idx, 1)[0];
         try { localStorage.setItem('divinationHistory', JSON.stringify(history)); } catch (e) {}
+        rememberTombstone(id);
+        syncHistory();
         offerUndoDelete(removed, idx);
     }
     if (!el) { loadHistory(); return; }
@@ -415,8 +447,11 @@ function offerUndoDelete(item, idx) {
         hide();
         const history = readHistorySafe();
         if (history.some(h => h.id === item.id)) return;
-        history.splice(Math.min(idx, history.length), 0, item);
+        // 撤销删除：updatedAt 刷到现在，比墓碑新，服务端那边这条就又活过来了
+        history.splice(Math.min(idx, history.length), 0, touch(item));
         try { localStorage.setItem('divinationHistory', JSON.stringify(history.slice(0, HISTORY_MAX))); } catch (e) { return; }
+        forgetTombstone(item.id);
+        syncHistory();
         updateHistoryCount(history.length);
         loadHistory({ quiet: true });
     });
@@ -425,7 +460,10 @@ function offerUndoDelete(item, idx) {
 async function clearHistory() {
     const yes = await showConfirm('所有记录都会删除，方图全部熄灭，删了就找不回来。要清空牌册吗？', '清空');
     if (yes) {
+        // 清空也要记墓碑：只删本地的话，下次同步服务端会把全部记录再送回来
+        readHistorySafe().forEach(h => { if (h && h.id) rememberTombstone(h.id); });
         try { localStorage.removeItem('divinationHistory'); } catch (e) {}
+        syncHistory();
         _archiveFilter = null;
         // 方图从右下到左上逐格熄灭（和打开牌册时点亮的次序相反），时间线和统计同时收起，熄完再换成空牌册
         const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -450,5 +488,94 @@ async function clearHistory() {
             if (panel) panel.classList.remove('dousing');
         }
         loadHistory();
+    }
+}
+
+// ---------- 跨设备同步 ----------
+// 牌册里唯一「花了钱」的东西是 AI 解读，丢了没法补。所以同步只做加法：
+// 两边的记录取并集，删除靠墓碑传播。普通浏览器里 TG.isMiniApp 为假，下面全是空操作。
+
+function rememberTombstone(id) {
+    if (!id) return;
+    const tombs = readTombstones();
+    tombs[id] = Date.now();
+    // 只留最近的：墓碑是防复活的，不是历史记录，留太多会把键撑大
+    const ids = Object.keys(tombs);
+    if (ids.length > 200) {
+        ids.sort((a, b) => tombs[a] - tombs[b]).slice(0, ids.length - 200).forEach(k => delete tombs[k]);
+    }
+    writeTombstones(tombs);
+}
+
+function forgetTombstone(id) {
+    if (!id) return;
+    const tombs = readTombstones();
+    if (!(id in tombs)) return;
+    delete tombs[id];
+    writeTombstones(tombs);
+}
+
+const canSync = () => typeof TG !== 'undefined' && TG.isMiniApp && typeof TG.put === 'function';
+
+// 服务端返回的合并结果落地：覆盖本地牌册和墓碑，再重画
+function applyRemote(items, deleted) {
+    try {
+        localStorage.setItem('divinationHistory', JSON.stringify(items.slice(0, HISTORY_MAX)));
+    } catch (e) {
+        return false;   // 存不下就保持原样，下次再同步
+    }
+    if (deleted && typeof deleted === 'object') writeTombstones(deleted);
+    loadHistory({ quiet: true });
+    return true;
+}
+
+let _syncRunning = false;
+let _syncAgain = false;
+
+async function syncHistory() {
+    if (!canSync()) return;
+    // 一次只跑一个请求；期间又有改动就记下来，跑完再补一次。
+    // 不排队的话，连续起卦会并发 PUT，互相用旧的本地状态覆盖对方的结果。
+    if (_syncRunning) { _syncAgain = true; return; }
+    _syncRunning = true;
+    try {
+        do {
+            _syncAgain = false;
+            const res = await TG.put('/api/saved', {
+                items: readHistorySafe().slice(0, HISTORY_MAX),
+                deleted: readTombstones()
+            });
+            if (!res.ok) break;
+            const data = await res.json();
+            if (!data || !Array.isArray(data.items)) break;
+            // 期间本地又改了的话，服务端返回的是旧快照，别拿它盖掉刚起的卦
+            if (!_syncAgain) applyRemote(data.items, data.deleted);
+        } while (_syncAgain);
+    } catch (e) {
+        // 同步失败不影响本地牌册：下次起卦、删记录或重新打开页面时会再试
+    } finally {
+        _syncRunning = false;
+    }
+}
+
+// 进页面时先拉一次：换设备、重装、清过浏览器数据的人，靠这一步把牌册找回来
+async function pullHistory() {
+    if (!canSync()) return;
+    try {
+        const res = await TG.get('/api/saved');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !Array.isArray(data.items) || !data.items.length) return;
+        // 拉回来的记录本地没有才写：本地已有的以本地为准（本地有更新的解读）
+        const local = readHistorySafe();
+        const have = new Set(local.map(h => h && h.id));
+        const tombs = readTombstones();
+        const fresh = data.items.filter(h => h && h.id && !have.has(h.id) && !tombs[h.id]);
+        if (!fresh.length) return;
+        const merged = [...local, ...fresh].slice(0, HISTORY_MAX);
+        try { localStorage.setItem('divinationHistory', JSON.stringify(merged)); } catch (e) { return; }
+        loadHistory({ quiet: true });
+    } catch (e) {
+        // 拉不到就先用本地的，不影响使用
     }
 }

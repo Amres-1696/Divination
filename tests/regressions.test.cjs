@@ -777,11 +777,39 @@ test('the paper share card keeps only the question, the hexagram and the main re
     // 主断按小句包块，换行只落在标点后
     assert.match(card, /<span class="cl">不恒其德<span class="pu">，<\/span><\/span><span class="cl">或承之羞/);
     assert.doesNotMatch(card, /sc-reading|sc-seal|sc-ring/);
-    assert.match(card, /<div class="sc-site">guashen\.xyz<\/div>/);
+    assert.match(card, /<div class="sc-site">/);
     const blank = f.run(`(() => { const lines = [8,8,8,8,8,8]; const gua = lookupGua('000000'), change = calculateChangeGua(lines, '000000');
         return createShareCard({ gua, change, main: getMainReading(gua, change), hexagramLines: lines, question: '', date: '', createdAt: '' }); })()`);
     assert.match(blank, /sc-ask-q blank">心中所念/);
     assert.match(blank, /没有动爻/);
+});
+
+test('the share card prints the bot address inside Telegram and the visited host on the web', () => {
+    const f = fixture();
+    const card = `(() => { const lines = [7,7,7,7,7,7]; const gua = lookupGua('111111'), change = calculateChangeGua(lines, '111111');
+        return createShareCard({ gua, change, main: getMainReading(gua, change), hexagramLines: lines, question: '', date: '', createdAt: '' }); })()`;
+
+    // Telegram 里：印 bot 地址，Mini App 里没有地址栏，这是唯一能照着输进来的入口
+    f.run(`globalThis.TG = { isMiniApp: true };`);
+    assert.match(f.run(card), /<div class="sc-site">t\.me\/the_iching_bot<\/div>/);
+
+    // 普通浏览器：印当前访问的域名，在哪儿起的卦就指向哪儿
+    f.run(`globalThis.TG = { isMiniApp: false }; globalThis.location = { hostname: 'guashen.xyz' };`);
+    assert.match(f.run(card), /<div class="sc-site">guashen\.xyz<\/div>/);
+    f.run(`globalThis.location = { hostname: 'tianyan-6or.pages.dev' };`);
+    assert.match(f.run(card), /<div class="sc-site">tianyan-6or\.pages\.dev<\/div>/);
+
+    // 本地调试没有可分享的域名，留空而不是把 localhost 印出去
+    f.run(`globalThis.location = { hostname: 'localhost' };`);
+    assert.match(f.run(card), /<div class="sc-site"><\/div>/);
+    f.run(`globalThis.location = { hostname: '127.0.0.1' };`);
+    assert.match(f.run(card), /<div class="sc-site"><\/div>/);
+
+    // 域名里的字符要转义，不能原样拼进 HTML
+    f.run(`globalThis.location = { hostname: 'a.test\"><script>x</script>' };`);
+    const injected = f.run(card);
+    assert.doesNotMatch(injected, /<script>/);
+    assert.match(injected, /&lt;script&gt;/);
 });
 
 test('admin stats bucket by Beijing day and hour, and compare against the matching previous span', () => {

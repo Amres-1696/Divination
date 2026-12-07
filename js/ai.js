@@ -68,7 +68,10 @@ function persistAiReading(reading, historyId) {
         const idx = history.findIndex(h => h.id === historyId);
         if (idx !== -1) {
             history[idx].aiReading = reading;
+            // 解读是花钱买的，写回即刷新 updatedAt：另一台设备的旧副本同步过来时盖不掉它
+            touch(history[idx]);
             localStorage.setItem('divinationHistory', JSON.stringify(history.slice(0, HISTORY_MAX)));
+            syncHistory();
         }
     } catch (e) {
         showToast('解读写好了，但没能存进牌册，需要的话先复制下来', 'error');
@@ -103,8 +106,10 @@ function runAiReading(gua, change, question, bodyEl, readingContext = {}) {
     if (id) _aiByRecord.set(id, pending);
     return pending;
 }
-// AI 配好了没有：接口地址、Key、模型三样都填了才算
+// AI 配好了没有：接口地址、Key、模型三样都填了才算。
+// 但在 Telegram 里这三样都在服务端，前端一个字都不该填，所以永远算配好了
 function aiReady() {
+    if (typeof TG !== 'undefined' && TG.isMiniApp) return true;
     const ai = loadSettings().ai || {};
     const p = (ai.profiles && getActiveAiProfile(ai)) || {};
     return !!(p.baseUrl && p.apiKey && p.model);
@@ -141,7 +146,23 @@ function openAiSettings() {
 }
 function offerAiReading(gua, change, question, bodyEl, readingContext = {}) {
     bodyEl.innerHTML = '<div class="ai-acts"><button class="btn" id="aiRunBtn">请 AI 解读这一卦</button><button type="button" class="btn btn-quiet" data-ai-copy>复制提示词</button></div>';
-    bodyEl.querySelector('#aiRunBtn').addEventListener('click', () => runAiReading(gua, change, question, bodyEl, readingContext));
+    bodyEl.querySelector('#aiRunBtn').addEventListener('click', () => {
+        // Telegram 里先问一次余额，没额度就直接摆购买卡。
+        // 不这么做的话会先转一圈「正在解卦」再弹卡，那一下最像在偷偷扣钱
+        if (typeof TG === 'undefined' || !TG.isMiniApp || typeof TG.get !== 'function') {
+            runAiReading(gua, change, question, bodyEl, readingContext);
+            return;
+        }
+        const go = () => runAiReading(gua, change, question, bodyEl, readingContext);
+        TG.get('/api/me').then(r => (r.ok ? r.json() : null)).then(d => {
+            const inSub = !!(d && d.sub && d.sub.until > Date.now() && (d.sub.quota ? d.sub.used < d.sub.quota : true));
+            if (d && !inSub && !(d.credits > 0)) {
+                offerCredits(bodyEl, go);
+                return;
+            }
+            go();
+        }).catch(go);   // 查不到就照常往下走，交给服务端的 402 兜底
+    });
     wireAiCopy(bodyEl, gua, change, question, readingContext);
 }
 
@@ -174,10 +195,104 @@ function offerAiCopy(gua, change, question, bodyEl, readingContext = {}) {
     wireAiCopy(bodyEl, gua, change, question, readingContext);
 }
 
+// 额度用完了：先问后端现在卖什么、什么价，再照着渲染。
+// 价格以 server/worker.js 的 PACKS 为准，这里只负责摆样子；
+// TG_FALLBACK_PACKS 是取不到价格时的兜底，改定价时两边一起改。
+const TG_FALLBACK_PACKS = {
+    p1: { stars: 60, credits: 1 },
+    p10: { stars: 450, credits: 10 },
+    p30: { stars: 1050, credits: 30 },
+    sub: { stars: 600, sub: true }
+};
+// 按次的三档摆一排，包月单独占一整行
+const TG_PACK_LABEL = { p1: '1 次', p10: '10 次', p30: '30 次' };
+const TG_PACK_ORDER = ['p1', 'p10', 'p30'];
+
+async function offerCredits(bodyEl, retry) {
+    bodyEl.innerHTML = '<div class="ai-error">这一卦的解读额度用完了。</div>'
+        + '<div class="credit-packs"><span class="credit-hint">正在取价格…</span></div>';
+    const box = bodyEl.querySelector('.credit-packs');
+
+    let packs = TG_FALLBACK_PACKS;
+    try {
+        const r = await TG.post('/api/me', {});
+        if (r && r.ok) {
+            const d = await r.json();
+            if (d && d.packs) packs = d.packs;
+        }
+    } catch (e) { /* 取不到价格就用兜底价，至少还能下单 */ }
+    if (!box.isConnected) return;
+
+    box.innerHTML = '';
+    TG_PACK_ORDER.forEach(key => {
+        const p = packs[key];
+        if (!p) return;
+        const per = p.credits ? Math.round(p.stars / p.credits) : p.stars;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'credit-pack';
+        b.innerHTML = '<span class="credit-pack-name">' + escHtml(TG_PACK_LABEL[key] || key) + '</span>'
+            + '<span class="credit-pack-price">' + p.stars + ' ★</span>'
+            + '<span class="credit-pack-note">' + per + ' ★ 一次</span>';
+        b.addEventListener('click', () => buyCredits(key, retry));
+        box.appendChild(b);
+    });
+
+    // 包月比按次划算得多，摊开来单独一行：订阅是「一次决策」，按次是「每次都要重新决定」
+    if (packs.sub) {
+        const row = document.createElement('div');
+        row.className = 'credit-sub';
+        row.innerHTML = '<span class="credit-sub-text">'
+            + '<span class="credit-sub-name">包月 · 随便问</span>'
+            + '<span class="credit-sub-note">30 天不限次，' + packs.sub.stars + ' ★，到期自动续，可随时停</span>'
+            + '</span>'
+            + '<button type="button" class="btn btn-small">订阅</button>';
+        row.querySelector('button').addEventListener('click', () => buyCredits('sub', retry));
+        box.appendChild(row);
+    }
+}
+
+// 刚付完款的时间戳。KV 是全球最终一致的，付完立刻解卦有可能还读不到新额度，
+// 这期间收到的 402 不是"没买"，而是"还没同步到"，不能让用户再看到一次购买卡。
+let _paidAt = 0;
+
+// 付完直接接着解刚才那一卦。不回填的话，用户付完钱看到的还是「额度用完了」那张卡，
+// 那是整个流程里最容易掉人的一步。
+async function buyCredits(pack, retry) {
+    try {
+        const r = await TG.post('/api/invoice', { pack });
+        const d = await r.json();
+        if (!d.url) { showToast('创建订单失败，稍后再试', 'error'); return; }
+        const done = (status) => {
+            if (status === 'paid') {
+                showToast('已到账，接着解这一卦', 'success');
+                TG.haptic('ok');
+                _paidAt = Date.now();
+                // 等一秒再解：让 KV 的写入先落到离用户最近的那个节点
+                if (retry) setTimeout(retry, 1200);
+            } else if (status === 'cancelled') {
+                showToast('订单取消了', 'error');
+            } else if (status === 'failed') {
+                showToast('支付没成功，可以再试一次', 'error');
+            }
+        };
+        if (TG.wa && typeof TG.wa.openInvoice === 'function') {
+            TG.wa.openInvoice(d.url, done);
+        } else {
+            window.open(d.url, '_blank', 'noopener');
+        }
+    } catch (e) {
+        showToast('创建订单失败，稍后再试', 'error');
+    }
+}
+
 async function requestAiReading(gua, change, question, bodyEl, readingContext = {}) {
     const ai = loadSettings().ai || {};
     const profile = getActiveAiProfile(ai);
-    if (!profile.baseUrl || !profile.apiKey || !profile.model) {
+    // 在 Telegram 里跑时，Key 和模型都在服务端，前端一个字段都不用填；
+    // 普通网页打开（或没配接口）时仍然走原来的直连逻辑。
+    const serverMode = typeof TG !== 'undefined' && TG.isMiniApp;
+    if (!serverMode && (!profile.baseUrl || !profile.apiKey || !profile.model)) {
         aiNotReady(gua, change, question, bodyEl, readingContext);
         return;
     }
@@ -185,7 +300,9 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
     const prompt = fillPrompt(profile.prompt || DEFAULT_AI_PROMPT, buildAiContext(gua, change, question, readingContext));
     bodyEl.innerHTML = AI_LOADING_HTML;
 
-    const url = profile.baseUrl.replace(/\/+$/, '') + '/chat/completions';
+    const url = serverMode
+        ? TG.apiBase + '/api/interpret'
+        : profile.baseUrl.replace(/\/+$/, '') + '/chat/completions';
     let acc = '';
     let textEl = null;
     const paint = (s) => {
@@ -210,8 +327,10 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
         const resp = await fetch(url, {
             signal: ctrl ? ctrl.signal : undefined,
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + profile.apiKey },
-            body: JSON.stringify({
+            headers: serverMode
+                ? { 'Content-Type': 'application/json', 'X-Tg-Initdata': TG.initData }
+                : { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + profile.apiKey },
+            body: JSON.stringify(serverMode ? { prompt } : {
                 model: profile.model,
                 temperature: typeof ai.temperature === 'number' ? ai.temperature : 0.8,
                 stream: true,
@@ -222,6 +341,12 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
         if (!resp.ok) {
             let detail = '';
             try { detail = (await resp.text()).slice(0, 240); } catch (e) {}
+            if (serverMode && resp.status === 402) {
+                // 一分钟内刚付过款：KV 还没同步，给的是"稍等"，不是"再买一次"
+                if (Date.now() - _paidAt < 60000) { fail('钱已经到账了，额度同步差几秒，点重试就好。'); return; }
+                offerCredits(bodyEl, () => runAiReading(gua, change, question, bodyEl, readingContext));
+                return;
+            }
             fail(`接口报错（${resp.status}）。${detail}`);
             return;
         }

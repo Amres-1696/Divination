@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<!-- 把 og.jpg（1200×630）按 640×360 居中裁切，用 object-fit: cover 保证不变形。
+     截图：chrome --headless=new --window-size=640,360 --screenshot=../og-640x360.png tools/_crop-og.html -->
+<html><head><meta charset="UTF-8"><style>
+  html, body { margin: 0; padding: 0; width: 640px; height: 360px; overflow: hidden; }
+  img { display: block; width: 640px; height: 360px; object-fit: cover; object-position: center center; }
+</style></head>
+<body><img src="../og.jpg" alt=""></body></html>

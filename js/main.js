@@ -1,12 +1,28 @@
 // main —— DOMContentLoaded 入口：绑定全部事件、键盘快捷键
 // 必须最后加载
 
+// 备案号只挂在境内域名上。这个号是给 guashen.xyz 备的，挂在 pages.dev / workers.dev
+// 这类海外域名上不合适（也会把业务往境内管辖上引）。默认 hidden，命中下面才显示，
+// 所以将来换了新域名、忘了往这里加，最坏的结果是不显示，而不是显示在不该显示的地方。
+const ICP_SITES = [
+    'guashen.xyz',
+    'www.guashen.xyz'
+];
+function showIcpIfDomestic() {
+    const foot = document.getElementById('siteFoot');
+    if (!foot || typeof location === 'undefined') return;
+    if (ICP_SITES.includes(location.hostname)) foot.hidden = false;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refreshDailyGuaIfNeeded();
     });
 
+    showIcpIfDomestic();
     loadHistory();
+    // 牌册从服务端拉回来：换设备、清过浏览器数据的人靠这一步把记录（含买过的解读）找回
+    pullHistory();
     renderDailyGua();
     restoreSettingsUI();
     // 别人分享的链接（?y=…）：直接打开那一卦

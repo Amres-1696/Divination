@@ -71,7 +71,18 @@ const SHARE_CARD_CSS = `
 `;
 
 // 落款下面印一行网址：图片里放不了能点的链接，看到图的人照着输就能进来
-const SHARE_SITE = 'guashen.xyz';
+//
+// 按打开环境区分，因为同一份 index.html 同时服务网页版和 Telegram Mini App：
+//   · Telegram 里：印 bot 地址。Mini App 里没有地址栏，t.me/the_iching_bot 是唯一能照着输进来的入口，
+//     而且分享图多半就是在 Telegram 里转发出去的，收到的人一眼就知道该搜什么。
+//   · 普通浏览器：印当前访问的域名。在哪儿起的卦就指向哪儿，不会出现「在 A 站起的卦、图上却让人去 B 站」。
+//     本地调试（localhost / 127.0.0.1 / file://）没有可分享的域名，留空不印。
+const SHARE_BOT = 't.me/the_iching_bot';
+function shareSite() {
+    if (typeof TG !== 'undefined' && TG.isMiniApp) return SHARE_BOT;
+    const host = (typeof location !== 'undefined' && location.hostname) || '';
+    return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? '' : host;
+}
 
 // 起卦时刻写成干支农历（乙巳年九月初十 午时）；旧记录没有精确时间时退回原日期字符串
 function shareCardWhen(d) {
@@ -171,7 +182,7 @@ function createShareCard(d) {
   <div class="sc-main"><span class="sc-lbl">主断</span>${mainHtml}</div>
   <i class="sc-gap"></i>
   <div class="sc-foot"><b>天衍</b>${shareCardYear(when.year)}${escHtml(String(when.solar).split(' ')[0])}</div>
-  <div class="sc-site">${SHARE_SITE}</div>
+  <div class="sc-site">${escHtml(shareSite())}</div>
 </div>`;
 }
 
