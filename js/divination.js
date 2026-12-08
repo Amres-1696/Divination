@@ -149,38 +149,38 @@ function getMainReading(gua, change) {
 
     if (n === 0)
         return { rule: '静卦无变', text: `没有动爻，取本卦《${benName}》卦辞：「${gua[1]}」`, at: null,
-            lines: [{ from: `本卦《${benName}》卦辞`, text: gua[1], plain: plainOf(benName) }], how: '静卦无动爻，读本卦卦辞。' };
+            lines: [{ from: `本卦《${benName}》卦辞`, text: gua[1], plain: plainOf(benName) }], how: '没有动爻，看本卦的卦辞。' };
     if (n === 1)
         return { rule: '一爻动', text: `一爻动，取本卦《${benName}》这一爻：${yaoArr[changing[0]] || ''}`, at: changing[0],
-            lines: [{ ...yaoLine('本卦', benName, yaoArr[changing[0]]), plain: plainOf(benName, changing[0]) }], how: `仅${nameOf(yaoArr[changing[0]])}一爻动，读本卦该爻爻辞。` };
+            lines: [{ ...yaoLine('本卦', benName, yaoArr[changing[0]]), plain: plainOf(benName, changing[0]) }], how: `只有${nameOf(yaoArr[changing[0]])}一爻动，看本卦这一爻的爻辞。` };
     if (n === 2)
         return { rule: '二爻动', text: `两爻动，取本卦《${benName}》上面那根动爻：${yaoArr[changing[1]] || ''}`, at: changing[1],
             lines: [{ ...yaoLine('本卦', benName, yaoArr[changing[1]]), plain: plainOf(benName, changing[1]) }],
-            how: `${nameOf(yaoArr[changing[0]])}、${nameOf(yaoArr[changing[1]])}二爻动，以上位${nameOf(yaoArr[changing[1]])}为主。` };
+            how: `${nameOf(yaoArr[changing[0]])}、${nameOf(yaoArr[changing[1]])}两爻动，以靠上的${nameOf(yaoArr[changing[1]])}为主。` };
     if (n === 3)
         return { rule: '三爻动', text: `三爻动，本卦《${benName}》和之卦《${zhi[0]}》的卦辞合看：本卦「${gua[1]}」，之卦「${zhi[1]}」`, at: null,
             lines: [{ from: `本卦《${benName}》卦辞`, text: gua[1], plain: plainOf(benName) }, { from: `之卦《${zhi[0]}》卦辞`, text: zhi[1], plain: plainOf(zhi[0]) }],
-            how: '三爻动，本卦与之卦卦辞并参，以本卦为主。' };
+            how: '三爻动，本卦和之卦的卦辞合起来看，以本卦为主。' };
     if (n === 4) {
         const low = all.filter(i => !changing.includes(i))[0];
         const raw = zhi[3].split('|')[low] || '';
         return { rule: '四爻动', text: `四爻动，取之卦《${zhi[0]}》没动的两爻里下面那一根：${raw}`, at: low,
-            lines: [{ ...yaoLine('之卦', zhi[0], raw), plain: plainOf(zhi[0], low) }], how: `四爻动，取之卦二静爻中靠下的${nameOf(raw)}。` };
+            lines: [{ ...yaoLine('之卦', zhi[0], raw), plain: plainOf(zhi[0], low) }], how: `四爻动，看之卦未动两爻中靠下的${nameOf(raw)}。` };
     }
     if (n === 5) {
         const only = all.filter(i => !changing.includes(i))[0];
         const raw = zhi[3].split('|')[only] || '';
         return { rule: '五爻动', text: `五爻动，取之卦《${zhi[0]}》唯一没动的那一爻：${raw}`, at: only,
-            lines: [{ ...yaoLine('之卦', zhi[0], raw), plain: plainOf(zhi[0], only) }], how: `五爻动，取之卦唯一静爻${nameOf(raw)}。` };
+            lines: [{ ...yaoLine('之卦', zhi[0], raw), plain: plainOf(zhi[0], only) }], how: `五爻动，看之卦唯一未动的${nameOf(raw)}。` };
     }
     if (benName === '乾为天')
         return { rule: '六爻全变·用九', text: '乾卦六爻全动，取「用九」：「见群龙无首，吉。」', at: null,
-            lines: [{ from: '本卦《乾为天》用九', text: '见群龙无首，吉。', plain: yong('乾为天') }], how: '六爻全动，乾卦另有用九，以此为主断。' };
+            lines: [{ from: '本卦《乾为天》用九', text: '见群龙无首，吉。', plain: yong('乾为天') }], how: '六爻全动，乾卦有专门的「用九」，直接看这一句。' };
     if (benName === '坤为地')
         return { rule: '六爻全变·用六', text: '坤卦六爻全动，取「用六」：「利永贞。」', at: null,
-            lines: [{ from: '本卦《坤为地》用六', text: '利永贞。', plain: yong('坤为地') }], how: '六爻全动，坤卦另有用六，以此为主断。' };
+            lines: [{ from: '本卦《坤为地》用六', text: '利永贞。', plain: yong('坤为地') }], how: '六爻全动，坤卦有专门的「用六」，直接看这一句。' };
     return { rule: '六爻全变', text: `六爻全动，取之卦《${zhi[0]}》卦辞：「${zhi[1]}」`, at: null,
-        lines: [{ from: `之卦《${zhi[0]}》卦辞`, text: zhi[1], plain: plainOf(zhi[0]) }], how: '六爻全动，读之卦卦辞。' };
+        lines: [{ from: `之卦《${zhi[0]}》卦辞`, text: zhi[1], plain: plainOf(zhi[0]) }], how: '六爻全动，看之卦的卦辞。' };
 }
 
 // ---------- 术语：虚线下划的词，悬停、聚焦或点一下浮出解释（浮窗逻辑在 theme.js 的 initTermTips） ----------
@@ -191,51 +191,51 @@ function term(text, tip) {
 }
 const TRIGRAM_IMAGE = { 乾: '天', 坤: '地', 震: '雷', 巽: '风', 坎: '水', 离: '火', 艮: '山', 兑: '泽' };
 const TIPS = {
-    seal: '六十四卦各自的吉、平、凶粗略底色，不计动爻，亦未必尽同卦辞本意；具体断事，仍以主断为准。',
-    sealDaily: '此卦大致的吉、平、凶底色，未必尽同卦辞本意，仅作参考。',
-    sealArchive: n => `按各卦大致吉、平、凶底色归类，不计动爻。此处统计已起 ${n} 卦的本卦分布。`,
-    zhuduan: '主断即此次问卦所取的核心断辞。依朱熹《易学启蒙》变爻占法，按动爻多寡，从本卦或之卦的卦辞、爻辞中择定（三爻动则本、之二卦辞并参）。',
+    seal: '每一卦固定的吉、平、凶标注，不计动爻，也不等同于卦辞原意；解卦以主断为准。',
+    sealDaily: '每一卦固定的吉、平、凶标注，不等同于卦辞原意。',
+    sealArchive: n => `按每一卦固定的吉、平、凶标注统计，不计动爻。此处统计已起 ${n} 卦的本卦分布。`,
+    zhuduan: '这一卦主要看的那一句断辞，按朱熹《易学启蒙》的规则，依动爻数量从卦辞或爻辞中取定；三爻动时，本卦与之卦的卦辞合看。',
     dongyao: moving => moving
-        ? '老阳、老阴物极必反，阳变阴、阴变阳，称为动爻。卦画旁标「动 →」者即是，箭头所指为其变后之爻。'
-        : '老阳、老阴物极必反，称为动爻。此卦六爻皆为少阳、少阴，属静卦，故无动爻。',
-    zhigua: '将本卦动爻尽数阴阳互变，即成之卦。本卦映照当下处境，之卦指示后续趋向；点击卦画下方「之卦」可观其变象。',
-    xiang: '出自《周易·大象传》，先观上下二卦合象，再申君子效法之道。首页「今日一卦」所引箴言亦源于此。',
-    fangtu: '邵雍先天六十四卦方图，排作八行八列。同行者下卦相同，同列者上卦相同，自左上坤卦始，至右下乾卦终。',
+        ? '老阳会变为阴爻，老阴会变为阳爻，称为动爻。卦画旁标「动 →」的即是动爻，箭头后是变后的爻。'
+        : '老阳、老阴会阴阳互变，称为动爻。这一卦六爻皆为少阳或少阴，没有动爻。',
+    zhigua: '本卦的动爻全部阴阳互变，即得之卦。本卦看眼下，之卦看变化；点卦画下方「之卦」可切换。',
+    xiang: '出自《周易·大象传》，先讲上下两卦的景象，再讲处事之道。首页「今日一卦」旁的句子也出自这里。',
+    fangtu: '先天六十四卦方图，排成八行八列。同一行下卦相同，同一列上卦相同，左上为坤，右下为乾。',
     liuyao(hexLines, at, fromZhi) {
-        const POS = ['最下初', '自下第二', '自下第三', '自下第四', '自下第五', '最上'];
+        const POS = ['最下面第一', '自下第二', '自下第三', '自下第四', '自下第五', '最上面第六'];
         const eg = at == null
-            ? `如最上一爻称${yaoLabel(hexLines[5], 5)}。`
+            ? `最上面一爻叫${yaoLabel(hexLines[5], 5)}。`
             : fromZhi
-                ? `此卦主断取之卦${yaoLabel(hexLines[at], at)}（${POS[at]}爻）；下方所列为本卦六爻，同位爻辞各异。`
-                : `此卦主断取${yaoLabel(hexLines[at], at)}，即${POS[at]}${hexLines[at] % 2 ? '阳' : '阴'}爻。`;
-        return '每卦六画，自下而上称初、二、三、四、五、上；阳爻称「九」，阴爻称「六」。' + eg;
+                ? `这一卦主断取之卦的${yaoLabel(hexLines[at], at)}（${POS[at]}爻）；下方列出的是本卦爻辞，同位内容不同。`
+                : `这一卦主断取${yaoLabel(hexLines[at], at)}，即${POS[at]}爻（${hexLines[at] % 2 ? '阳' : '阴'}爻）。`;
+        return '一卦六爻，自下而上依次为初、二、三、四、五、上；阳爻称「九」，阴爻称「六」。' + eg;
     },
     yaotype(line, method) {
         const base = {
-            9: '老阳为动爻，极则生变，于之卦中化为阴爻；不变之阳爻称少阳。',
-            6: '老阴为动爻，极则生变，于之卦中化为阳爻；不变之阴爻称少阴。',
-            7: '少阳为静爻，稳而不动；生变之阳爻称老阳。',
-            8: '少阴为静爻，稳而不动；生变之阴爻称老阴。'
+            9: '老阳是会变的阳爻，属动爻，在之卦里变为阴爻；不变的阳爻叫少阳。',
+            6: '老阴是会变的阴爻，属动爻，在之卦里变为阳爻；不变的阴爻叫少阴。',
+            7: '少阳是不变的阳爻；会变的阳爻叫老阳，属动爻。',
+            8: '少阴是不变的阴爻；会变的阴爻叫老阴，属动爻。'
         }[line];
-        if (method === 'coin') return base + `掷钱得${COIN_FACE_CN[LINE_TO_BEI[line]]}，即成${YAO_TYPE_CN[line]}。`;
-        if (METHODS[method]) return base + methodName(method) + (line === 6 || line === 9 ? '仅出一动爻。' : '仅出一动爻，余下五爻皆为少阳或少阴。');
+        if (method === 'coin') return base + `掷钱出现${COIN_FACE_CN[LINE_TO_BEI[line]]}，即为${YAO_TYPE_CN[line]}。`;
+        if (METHODS[method]) return base + methodName(method) + (line === 6 || line === 9 ? '只出一个动爻。' : '只出一个动爻，其余五爻都是少阳或少阴。');
         return base;
     },
     guaxu(gua) {
         const n = guaNumber(gua), short = guaShortName(gua);
-        const where = n === 1 ? '乾为首卦，次为坤卦。'
-            : n === 64 ? '未济为终卦，前为既济。'
-            : n ? `${short}卦前承${KING_WEN_NAMES[n - 2]}卦，后启${KING_WEN_NAMES[n]}卦。` : '';
-        return '通行本《周易》文王卦序，始于乾卦，终于未济。' + where;
+        const where = n === 1 ? '乾卦排第一，其后是坤卦。'
+            : n === 64 ? '未济卦排最后，其前是既济卦。'
+            : n ? `${short}卦前面是${KING_WEN_NAMES[n - 2]}卦，后面是${KING_WEN_NAMES[n]}卦。` : '';
+        return '通行本《周易》六十四卦的排列次序，始于乾卦，终于未济卦。' + where;
     },
     shangxia(gua, v) {
         const U = TRIGRAM_BY_VALUE[v & 7], L = TRIGRAM_BY_VALUE[v >> 3];
         const why = U === L
-            ? `此卦上下皆${U}，${U}象为${TRIGRAM_IMAGE[U]}，故名${gua[0]}。`
-            : `此卦上${U}下${L}，${U}为${TRIGRAM_IMAGE[U]}、${L}为${TRIGRAM_IMAGE[L]}，故名${gua[0]}。`;
-        return '六爻分作内外两体，下三爻为下卦，上三爻为上卦。' + why;
+            ? `这一卦上下都是${U}，${U}为${TRIGRAM_IMAGE[U]}，故名${gua[0]}。`
+            : `这一卦上${U}下${L}，${U}为${TRIGRAM_IMAGE[U]}、${L}为${TRIGRAM_IMAGE[L]}，故名${gua[0]}。`;
+        return '一卦分上下两卦，下三爻为下卦，上三爻为上卦。' + why;
     },
-    yuantu: gua => `伏羲先天六十四卦圆图，即首页所环之图，乾居正上、坤居正下。小图中长针所指，正是${guaShortName(gua)}卦所在。`
+    yuantu: gua => `伏羲先天六十四卦圆图，即首页那一圈，乾在上、坤在下。小图里长针所指，就是${guaShortName(gua)}卦的位置。`
 };
 // 卦序、上下卦、圆图三格：结果页和今日一卦共用
 function titleBlockCells(gua, v, before = '') {
@@ -325,7 +325,7 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
     let changeHtml = '';
     if (zhi) {
         changeHtml = `<section class="block change-section"><h3>${term('之卦', TIPS.zhigua)} <span class="rule-tag">${zhi[0]}</span></h3>
-<div class="change-details"><p class="zhi-lead">动爻既变，事势将向此卦演变：</p>${xiangSrc(zhi[0], '象曰')}<p>${zhi[4]}</p></div></section>`;
+<div class="change-details"><p class="zhi-lead">动爻变后，转向此卦：</p>${xiangSrc(zhi[0], '象曰')}<p>${zhi[4]}</p></div></section>`;
     }
 
     const aiSettings = loadSettings().ai || {};
@@ -359,7 +359,7 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
         <button type="button" class="bz-opt" id="benBtn" aria-pressed="true">本卦<b>${gua[0]}</b></button>
         <button type="button" class="bz-opt" id="zhiBtn" aria-pressed="false">之卦<b>${zhi[0]}</b></button>
         <span class="bz-mark" aria-hidden="true"></span>
-      </div>` : '<p class="zhi-none" style="--d:4">静卦无变，不生之卦</p>'}
+      </div>` : '<p class="zhi-none" style="--d:4">这一卦没有动爻，不产生之卦</p>'}
       <dl class="title-block tb-result" style="--d:5">
         ${titleBlockCells(gua, v, `<div><dt>起卦</dt><dd>${methodText}</dd></div>`)}
         <div class="tb-wide"><dt>时间</dt><dd>${readingContext.date ? escHtml(String(readingContext.date)) : '—'}</dd></div>
@@ -375,7 +375,7 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
       <section class="block" style="--d:4"><h3>卦象</h3>${xiangSrc(gua[0], term('象曰', TIPS.xiang))}<p class="analysis-list">${analysisHtml}</p></section>
       ${changeHtml.replace('<section class="block change-section">', '<section class="block change-section" style="--d:5">')}
       ${aiHtml.replace('<section class="block card-ai"', '<section style="--d:5" class="block card-ai"')}
-      <section class="block yao-details" style="--d:6"><h3>${term('六爻', TIPS.liuyao(hexLines, mainReading.at, /^[四五]爻动$/.test(mainReading.rule)))} <span class="rule-tag">自上而下${yaoPlain.length ? '，点爻阅白话' : ''}</span></h3>
+      <section class="block yao-details" style="--d:6"><h3>${term('六爻', TIPS.liuyao(hexLines, mainReading.at, /^[四五]爻动$/.test(mainReading.rule)))} <span class="rule-tag">自上而下${yaoPlain.length ? '，点击任意一爻看白话' : ''}</span></h3>
         <ol class="yao-list">${yaoHtml}</ol>
       </section>
       </div>
@@ -392,9 +392,9 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
           <button type="button" class="link-act" id="linkCopy">复制</button>
           ${typeof navigator !== 'undefined' && navigator.share ? '<button type="button" class="link-act" id="linkSend">发送</button>' : ''}
         </div>
-        <p class="link-foot">${question ? '<label class="link-q"><input type="checkbox" id="linkWithQ"><span class="link-box" aria-hidden="true"></span>附上所问</label>' : ''}<span>凭此链接可同观此卦${question ? '，默认隐去所问' : ''}。</span></p>
+        <p class="link-foot">${question ? '<label class="link-q"><input type="checkbox" id="linkWithQ"><span class="link-box" aria-hidden="true"></span>附上所问</label>' : ''}<span>打开链接的人会看到同一卦${question ? '，默认不包含所问内容' : ''}。</span></p>
       </div>
-      <p class="result-warning" style="--d:7">卦象仅作观省，决断仍在人心。</p>
+      <p class="result-warning" style="--d:7">卦只作参考，主意自己拿。</p>
     </article>
   </div>
 </div>`;
@@ -546,16 +546,16 @@ function readNumberPair() {
 }
 // 推演开头那一行小字：说清这一卦是拿什么数推出来的
 function ritualNote(method, now, nums) {
-    if (method === 'bazi') return '依生辰与所问推演六爻';
-    if (method === 'natal') return '依生辰推演终身本命卦';
+    if (method === 'bazi') return '由你的生辰和所问推演六爻';
+    if (method === 'natal') return '由生辰推演你的本命卦';
     if (method === 'time') {
         const h = hourIndexOf(now);
         const day = h === 12 ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) : now;
         const lu = solarToLunar(day.getFullYear(), day.getMonth() + 1, day.getDate());
         const when = lu ? `${ganZhiYear(lu.year)}年${lunarMonthName(lu.month, lu.isLeap)}${lunarDayName(lu.day)}` : '此刻';
-        return `${when}${DI_ZHI[h % 12]}时，依年月日时推演六爻`;
+        return `${when}${DI_ZHI[h % 12]}时，按当前农历时间推演六爻`;
     }
-    if (method === 'number' && nums) return `上卦取 ${nums[0]}，下卦取 ${nums[1]}，合时辰定动爻`;
+    if (method === 'number' && nums) return `上卦取 ${nums[0]}，下卦取 ${nums[1]}，加上时辰定动爻`;
     return '';
 }
 

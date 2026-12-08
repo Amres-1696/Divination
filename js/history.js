@@ -110,7 +110,7 @@ function pad2(n) { return String(n).padStart(2, '0'); }
 
 // 方图下的说明：鼠标移开格子时也用它复原（要用 innerHTML，「方图」带着虚线解释）
 function archiveCaption() {
-    return `${term('方图', TIPS.fangtu)}中亮格为已得之卦，得次数愈多则愈明；点选一格可独览该卦记录。`;
+    return `${term('方图', TIPS.fangtu)}里亮起的格子是你起过的卦，次数越多越亮；点击一格，可只看这一卦的记录。`;
 }
 function renderArchiveMap(history) {
     const map = document.getElementById('historyMap');
@@ -145,9 +145,9 @@ function renderArchiveMap(history) {
   <div class="am-grid" role="group" aria-label="先天方图：还没有抽到过的卦">${cells}</div>
 </div>` : `
 <div class="am-stats">
-  <p class="am-big">共起 <b>${history.length}</b> 卦，已见 <b>${lit}</b> 象</p>
+  <p class="am-big">共起过 <b>${history.length}</b> 次卦，抽到 <b>${lit}</b> 种卦</p>
   <div class="am-bar" aria-hidden="true"><i class="ji" style="flex:${tally.ji}"></i><i class="ping" style="flex:${tally.ping}"></i><i class="xiong" style="flex:${tally.xiong}"></i></div>
-  <p class="am-legend"><span class="am-legend-k">${term('本卦吉凶', TIPS.sealArchive(history.length))}</span><span class="ji">吉 ${tally.ji}</span><span class="ping">平 ${tally.ping}</span><span class="xiong">凶 ${tally.xiong}</span>${topGua && max > 1 ? `<span class="am-top">最常得：${topGua[0]}（${max} 次）</span>` : ''}</p>
+  <p class="am-legend"><span class="am-legend-k">${term('本卦吉凶', TIPS.sealArchive(history.length))}</span><span class="ji">吉 ${tally.ji}</span><span class="ping">平 ${tally.ping}</span><span class="xiong">凶 ${tally.xiong}</span>${topGua && max > 1 ? `<span class="am-top">最常抽到：${topGua[0]}（${max} 次）</span>` : ''}</p>
 </div>
 <div class="am-frame">
   <div class="am-cols" aria-hidden="true">${labels}</div>
@@ -182,8 +182,8 @@ function renderArchiveList(history) {
     const list = document.getElementById('historyList');
     if (history.length === 0) {
         list.innerHTML = `<div class="history-empty">
-<p>牌册尚空</p>
-<p class="history-empty-hint">每起一卦，方图便点亮一格，记录依时序留存，至多保留 ${HISTORY_MAX} 条。</p>
+<p>还没有起卦记录</p>
+<p class="history-empty-hint">每起一卦，方图就会亮起一格，记录按时间列在这里，最多保留 ${HISTORY_MAX} 条。</p>
 </div>`;
         return;
     }
@@ -423,7 +423,7 @@ function offerUndoDelete(item, idx) {
 }
 
 async function clearHistory() {
-    const yes = await showConfirm('清空后全部记录将移除，方图随之归暗且无法恢复，确定清空牌册？', '清空');
+    const yes = await showConfirm('清空后所有记录都会删除，方图也会全部熄灭，且无法恢复。确定要清空牌册吗？', '清空');
     if (yes) {
         try { localStorage.removeItem('divinationHistory'); } catch (e) {}
         _archiveFilter = null;

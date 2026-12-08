@@ -87,9 +87,9 @@ ${dailyAlmanacHtml(now)}`;
 function dailyAlmanacHtml(now) {
     const gz = dayGanZhiIndex(now), chong = (gz % 12 + 6) % 12;
     const ico = zhi => { const s = zodiacSvg(zhi); return s ? `<i class="da-zod" aria-hidden="true">${s}</i>` : ''; };
-    let html = `<span class="daily-almanac"><span>${ganZhiDay(now)}日</span><i class="da-sep">·</i><span>${ico(chong)}${term('冲' + YEAR_ZODIAC[chong], `传统历法中，十二地支六位相冲。今日日支为「${DI_ZHI[gz % 12]}」，与「${DI_ZHI[chong]}」（生肖${YEAR_ZODIAC[chong]}）相冲；依旧俗，属${YEAR_ZODIAC[chong]}者今日宜行事审慎。`)}</span>`;
+    let html = `<span class="daily-almanac"><span>${ganZhiDay(now)}日</span><i class="da-sep">·</i><span>${ico(chong)}${term('冲' + YEAR_ZODIAC[chong], `黄历以十二地支记日，相差六位为相冲。今天是「${DI_ZHI[gz % 12]}」日，与「${DI_ZHI[chong]}」（属${YEAR_ZODIAC[chong]}）相冲。`)}</span>`;
     const ben = benmingZhi(now);
-    if (ben >= 0) html += `<i class="da-sep">·</i><span class="da-ben">${ico(ben)}今年值本命年</span>`;
+    if (ben >= 0) html += `<i class="da-sep">·</i><span class="da-ben">${ico(ben)}今年是你的本命年</span>`;
     return html + '</span>';
 }
 

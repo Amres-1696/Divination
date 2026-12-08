@@ -156,7 +156,7 @@ function wireAiCopy(bodyEl, gua, change, question, readingContext = {}) {
     bodyEl.querySelectorAll('[data-ai-copy]').forEach(btn => btn.addEventListener('click', async () => {
         const text = buildAiPrompt(gua, change, question, readingContext);
         if (await copyText(text)) {
-            showToast('提示词已复制，粘贴至常用 AI 对话框即可解卦', 'success');
+            showToast('提示词已复制，粘贴到 AI 对话框里就能解卦', 'success');
             const label = btn.textContent;
             btn.textContent = '已复制';
             clearTimeout(btn._t);
@@ -169,7 +169,7 @@ function wireAiCopy(bodyEl, gua, change, question, readingContext = {}) {
 // 没开站内 AI 解读：头一样就是复制提示词，后面一句带到设置，想在站里直接解的再去接接口
 function offerAiCopy(gua, change, question, bodyEl, readingContext = {}) {
     bodyEl.innerHTML = '<button type="button" class="btn" data-ai-copy>复制提示词</button>'
-        + '<p class="ai-copy-note">粘贴至常用 AI 对话框即可解卦；亦可在<button type="button" class="ai-goset">设置中配置接口</button>，于此直接解读。</p>';
+        + '<p class="ai-copy-note">复制到 DeepSeek、豆包、Kimi 等对话里就能解卦；也可以在<button type="button" class="ai-goset">设置里填自己的接口</button>，直接在这里解。</p>';
     bodyEl.querySelector('.ai-goset').addEventListener('click', openAiSettings);
     wireAiCopy(bodyEl, gua, change, question, readingContext);
 }
