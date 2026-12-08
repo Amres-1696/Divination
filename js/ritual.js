@@ -71,7 +71,7 @@ class HexRitual {
     }
     async actUnfold() {
         if (this.dead) return;
-        this.setStatus('六十四卦', '每定一爻，圆图上的卦去掉一半');
+        this.setStatus('六十四卦', '每定一爻，圆图减半');
         if (typeof Cosmos !== 'undefined') Cosmos.toDial();
         await sleep(this.quick ? 250 : 450);
         if (this.stage.classList) this.stage.classList.remove('pre');
@@ -86,8 +86,8 @@ class HexRitual {
             return;
         }
         const wide = (window.innerWidth || 1000) > 768;
-        if (this.quick) this.setStatus('六爻连掷', wide ? '点「掷钱」或按空格，六爻从下往上一次掷完' : '点「掷钱」，六爻从下往上一次掷完');
-        else this.setStatus('第一爻', wide ? '点「掷钱」或按空格，从下往上掷六次' : '点「掷钱」，从下往上掷六次');
+        if (this.quick) this.setStatus('六爻连掷', wide ? '点击「掷钱」或按空格，六爻依次连掷' : '点击「掷钱」，六爻依次连掷');
+        else this.setStatus('第一爻', wide ? '点击「掷钱」或按空格，自下而上掷六次' : '点击「掷钱」，自下而上掷六次');
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'cast-btn';
@@ -123,7 +123,7 @@ class HexRitual {
                     if (document.removeEventListener) document.removeEventListener('keydown', onKey);
                     resolve();
                 } else {
-                    this.setStatus(`第${'一二三四五六'[this.cast]}爻`, '接着掷');
+                    this.setStatus(`第${'一二三四五六'[this.cast]}爻`, '请继续掷钱');
                     if (btn.focus) btn.focus({ preventScroll: true });
                 }
             };
@@ -195,7 +195,7 @@ class HexRitual {
         if (this.dead) return;
         if (typeof Cosmos !== 'undefined') Cosmos.settle(this.value, '只剩这一卦');
         this.setStatus(this.finalGua[0], this.change.hasChange && this.change.changeGua
-            ? `${'一两三四五六'[this.change.changingYaos.length - 1]}根动爻，之卦是${this.change.changeGua[0]}` : '没有动爻');
+            ? `${'一二三四五六'[this.change.changingYaos.length - 1]}爻动，之卦为${this.change.changeGua[0]}` : '静卦无变');
         this.chosenCard = { cosmosValue: this.value };
         await sleep(this.quick ? 700 : 1200);
         if (this.stage.classList) this.stage.classList.add('settling');

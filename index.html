@@ -53,7 +53,7 @@
           <div class="q-field" id="qFront">
             <input id="question" type="text" autocomplete="off" aria-label="想问什么" maxlength="80" placeholder="写下所问　或默念于心">
             <span class="q-count" id="questionCount" aria-hidden="true"></span>
-            <button type="button" class="q-help term" data-tip-title="怎么问" data-tip="问一件眼下正在发生、自己拿不定主意的事，问得越具体，卦越好读，比如「这次面试能不能过」「要不要接这份工作」。&#10;「我会不会发财」这种太大的问题，任何一卦都不好回答；也别一次问好几件事，一卦只对一件事。&#10;同一件事问一次就够了，翻来覆去地问，答案就不作数了。">怎么问 ?</button>
+            <button type="button" class="q-help term" data-tip-title="怎么问" data-tip="一事一问，须求具体。问眼下进退、一事得失，则卦象有据可观；空泛过大之问，或数事并问，皆难应象。&#10;《蒙》卦有言：「初筮告，再三渎，渎则不告。」同一件事，诚心一问即可。">怎么问 ?</button>
           </div>
           <div class="q-back" id="qBack" aria-hidden="true" inert>
             <label><span>上卦</span><input type="number" id="numA" min="1" max="9999" inputmode="numeric" autocomplete="off" placeholder="一个数" aria-label="第一个数，定上卦"></label>
@@ -126,7 +126,7 @@
           <option value="none">直出</option>
         </select>
       </div>
-      <div class="settings-hint">完整：点六次，每次掷出一爻。快掷：只点一次，六爻一口气掷完。直出：跳过掷钱，直接看结果。</div>
+      <div class="settings-hint">完整：逐爻掷钱六次。快掷：一掷连出六爻。直出：跳过过程，直见卦象。</div>
     </div>
     <!-- 铜钱以外的起法都不掷钱，六爻自己一根根显出来；它的快慢单独设，不跟掷钱那一项走 -->
     <div class="settings-group" id="baziRitualGroup" style="--k:2" hidden>
@@ -138,26 +138,26 @@
           <option value="none">直出</option>
         </select>
       </div>
-      <div class="settings-hint">完整：六爻一根根显出来，圆图转到位再出下一爻。加快：过程不变，速度快一倍多。直出：跳过推演，直接看结果。</div>
+      <div class="settings-hint">完整：六爻自下而上依次推演。加快：推演提速。直出：跳过推演，直见卦象。</div>
     </div>
     <div class="settings-group" style="--k:3">
       <div class="settings-row toggle-row">
         <span class="settings-label">今日一卦</span>
         <label class="toggle-switch"><input type="checkbox" id="settingDaily" checked aria-label="今日一卦"><span class="toggle-slider"></span><span class="toggle-state" aria-hidden="true"></span></label>
       </div>
-      <div class="settings-hint">在首页显示今天的一卦，旁边附上这一卦的「象曰」。</div>
+      <div class="settings-hint">首页每日显一卦，并附《象传》大象辞。</div>
       <div class="settings-row toggle-row">
         <span class="settings-label">铜钱落地音</span>
         <label class="toggle-switch"><input type="checkbox" id="settingCoinSound" checked aria-label="铜钱落地音"><span class="toggle-slider"></span><span class="toggle-state" aria-hidden="true"></span></label>
       </div>
-      <div class="settings-hint">掷铜钱时放铜钱落地的响动。</div>
+      <div class="settings-hint">掷钱时放出铜钱落地之音。</div>
     </div>
     <div class="settings-group" style="--k:4">
       <div class="settings-row toggle-row">
         <span class="settings-label">AI 解读</span>
         <label class="toggle-switch"><input type="checkbox" id="settingAiEnabled" aria-label="AI 解读"><span class="toggle-slider"></span><span class="toggle-state" aria-hidden="true"></span></label>
       </div>
-      <div class="settings-hint">起卦后，让 AI 结合你问的事来解这一卦。需要一个兼容 OpenAI 格式的接口。</div>
+      <div class="settings-hint">起卦后由 AI 结合所问解卦，需配置兼容 OpenAI 格式的接口。</div>
       <div class="ai-config" id="aiConfig">
         <div class="ai-profile-bar">
           <div class="ai-profile-row">
@@ -177,7 +177,7 @@
           <span class="settings-label">起卦后自动解读</span>
           <label class="toggle-switch"><input type="checkbox" id="settingAiAuto" aria-label="起卦后自动解读"><span class="toggle-slider"></span><span class="toggle-state" aria-hidden="true"></span></label>
         </div>
-        <div class="settings-hint">关闭时，到结果页再点「请 AI 解读这一卦」。</div>
+        <div class="settings-hint">关闭后，需在结果页手动发起解读。</div>
         <label class="ai-field"><span class="ai-field-label">提示词模板</span><textarea id="aiPrompt" class="settings-textarea" rows="9" spellcheck="false"></textarea></label>
         <button class="btn-profile btn-reset-prompt" id="resetPromptBtn">恢复默认提示词</button>
         <div class="ai-actions">
@@ -185,12 +185,12 @@
           <button class="btn btn-small btn-test-ai" id="testAiBtn">测试连接</button>
         </div>
         <div class="bazi-status" id="aiStatus"></div>
-        <div class="settings-hint ai-warn">API Key 只保存在这台设备的浏览器里，解卦时只发给你填写的接口。如果请求被浏览器的跨域限制（CORS）拦下，就换一个支持跨域的接口，或者自建一个代理。</div>
+        <div class="settings-hint ai-warn">API Key 只存于本机浏览器，解卦时直连所填接口。若遇浏览器跨域限制（CORS），可更换支持跨域的接口或自建代理。</div>
       </div>
     </div>
     <div class="settings-group settings-about" style="--k:5">
       <div class="settings-label">关于天衍</div>
-      <div class="settings-hint">天衍免费、开源，是一个读《周易》的小游戏。它不能预知未来，结果只作参考。</div>
+      <div class="settings-hint">天衍免费开源，意在以卦图读《周易》。卦象不能预知未来，只作观省参考。</div>
       <a class="github-support-link" href="https://github.com/Amres-1696/Divination" target="_blank" rel="noopener noreferrer">
         <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.4 11.4 0 0 0-3.6 22.2c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.4-1.3-5.4-5.7 0-1.3.4-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.1 1.2A10.8 10.8 0 0 1 12 6.2c1.1 0 2.1.1 3.1.4 2.2-1.5 3.1-1.2 3.1-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.8 5.4-5.4 5.7.4.4.8 1.1.8 2.1v3c0 .3.2.7.8.6A11.4 11.4 0 0 0 12 .8Z"/></svg>
         在 GitHub 上加星或提建议
@@ -243,20 +243,20 @@
 
     <script src="data.js?v=f9faaea5"></script>
     <!-- app.js 已按领域拆分；顺序即依赖顺序，main.js 必须最后 -->
-    <script src="js/core.js?v=3a6d03e1"></script>
+    <script src="js/core.js?v=14761787"></script>
     <script src="js/lunar.js?v=60540e2d"></script>
     <script src="js/zodiac.js?v=94525679"></script>
     <script src="js/glyphs.js?v=fb175be5"></script>
     <script src="js/cosmos.js?v=3381c55a"></script>
     <script src="js/coins3d.js?v=8042cb8c"></script>
-    <script src="js/ritual.js?v=3e5d0805"></script>
-    <script src="js/ai.js?v=a7f27ce0"></script>
+    <script src="js/ritual.js?v=43a3eaaa"></script>
+    <script src="js/ai.js?v=5ad952ae"></script>
     <script src="js/settings.js?v=d0ad0636"></script>
     <script src="js/share.js?v=cbfa2e57"></script>
-    <script src="js/history.js?v=535557db"></script>
-    <script src="js/daily.js?v=13963db3"></script>
+    <script src="js/history.js?v=87242ef1"></script>
+    <script src="js/daily.js?v=733a89dc"></script>
     <script src="js/track.js?v=2b4cb200"></script>
-    <script src="js/divination.js?v=e963d6e3"></script>
+    <script src="js/divination.js?v=d207f96a"></script>
     <script src="js/instruments.js?v=6410e47e"></script>
     <script src="js/theme.js?v=d9303705"></script>
     <script src="js/main.js?v=c0bb8491"></script>

@@ -112,7 +112,7 @@ function aiReady() {
 // 还没配好不是出错：不用朱色，写一行淡色说明，后面一个「去设置」直接带到 AI 那一组。
 // 在设置里存好之后，这里自动换成「请 AI 解读这一卦」
 function aiNotReady(gua, change, question, bodyEl, readingContext = {}) {
-    bodyEl.innerHTML = '<p class="ai-unset">还没配置 AI 接口<span class="ai-unset-dot" aria-hidden="true">·</span><button type="button" class="ai-goset">去设置</button><span class="ai-unset-dot" aria-hidden="true">·</span><button type="button" class="ai-goset" data-ai-copy>先复制提示词</button></p>';
+    bodyEl.innerHTML = '<p class="ai-unset">尚未配置 AI 接口<span class="ai-unset-dot" aria-hidden="true">·</span><button type="button" class="ai-goset">去设置</button><span class="ai-unset-dot" aria-hidden="true">·</span><button type="button" class="ai-goset" data-ai-copy>先复制提示词</button></p>';
     bodyEl.querySelector('.ai-goset').addEventListener('click', openAiSettings);
     wireAiCopy(bodyEl, gua, change, question, readingContext);
     const onSaved = () => {
@@ -156,7 +156,7 @@ function wireAiCopy(bodyEl, gua, change, question, readingContext = {}) {
     bodyEl.querySelectorAll('[data-ai-copy]').forEach(btn => btn.addEventListener('click', async () => {
         const text = buildAiPrompt(gua, change, question, readingContext);
         if (await copyText(text)) {
-            showToast('提示词复制好了，粘到 AI 对话框里发出去就行', 'success');
+            showToast('提示词已复制，粘贴至常用 AI 对话框即可解卦', 'success');
             const label = btn.textContent;
             btn.textContent = '已复制';
             clearTimeout(btn._t);
@@ -169,7 +169,7 @@ function wireAiCopy(bodyEl, gua, change, question, readingContext = {}) {
 // 没开站内 AI 解读：头一样就是复制提示词，后面一句带到设置，想在站里直接解的再去接接口
 function offerAiCopy(gua, change, question, bodyEl, readingContext = {}) {
     bodyEl.innerHTML = '<button type="button" class="btn" data-ai-copy>复制提示词</button>'
-        + '<p class="ai-copy-note">粘到 DeepSeek、豆包、Kimi 这类 AI 的对话框里发出去，它就照这一卦来解。也可以<button type="button" class="ai-goset">在设置里接上自己的接口</button>，直接在这里解。</p>';
+        + '<p class="ai-copy-note">粘贴至常用 AI 对话框即可解卦；亦可在<button type="button" class="ai-goset">设置中配置接口</button>，于此直接解读。</p>';
     bodyEl.querySelector('.ai-goset').addEventListener('click', openAiSettings);
     wireAiCopy(bodyEl, gua, change, question, readingContext);
 }

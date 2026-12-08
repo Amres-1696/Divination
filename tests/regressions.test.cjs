@@ -160,13 +160,13 @@ test('the copied AI prompt carries the whole reading, filled into the same promp
     assert.match(p, /【本卦】兑为泽（上兑下兑）\n卦辞：亨，利贞。\n象曰：丽泽，兑；君子以朋友讲习。/);
     assert.match(p, /初九：和兑，吉。（动）\n九二：孚兑，吉，悔亡。\n/);
     assert.match(p, /【之卦】泽水困（上兑下坎）\n卦辞：亨，贞，大人吉，无咎。有言不信。/);
-    assert.match(p, /【主断】只有初九一根动爻，读它的爻辞：本卦《兑为泽》初九「和兑，吉。」/);
+    assert.match(p, /【主断】仅初九一爻动，读本卦该爻爻辞：本卦《兑为泽》初九「和兑，吉。」/);
     assert.doesNotMatch(p, /\{\w+\}|未知/);
     // 没写问题、没记起卦方式、没有动爻：这些行整行不写
     const still = f.run(`buildAiReadingBlock(lookupGua('000000'), calculateChangeGua([8,8,8,8,8,8], '000000'), '', {})`);
     assert.match(still, /^【本卦】坤为地/);
     assert.doesNotMatch(still, /【所问】|【起卦】|【之卦】|（动）/);
-    assert.match(still, /【主断】没有动爻，读本卦的卦辞：本卦《坤为地》卦辞「/);
+    assert.match(still, /【主断】静卦无动爻，读本卦卦辞：本卦《坤为地》卦辞「/);
 });
 
 test('saved history metadata, not current settings, reaches AI request and retry', async () => {
@@ -736,14 +736,14 @@ test('a birth after 23:00 (late 子 hour) counts as 子 hour of the next day', (
 test('term tips speak about the hexagram on screen, and the how line names the line it reads', () => {
     const f = fixture();
     const g = `GUA.find(x => x[0] === '风火家人')`;
-    assert.match(f.run(`TIPS.shangxia(${g}, shaoValue(guaBinary(${g})))`), /上巽下离，巽是风，离是火，所以叫风火家人/);
-    assert.match(f.run(`TIPS.guaxu(${g})`), /家人卦前面是明夷卦，后面是睽卦/);
-    assert.match(f.run(`TIPS.guaxu(lookupGua('111111'))`), /乾卦是第一卦/);
+    assert.match(f.run(`TIPS.shangxia(${g}, shaoValue(guaBinary(${g})))`), /上巽下离，巽为风、离为火，故名风火家人/);
+    assert.match(f.run(`TIPS.guaxu(${g})`), /家人卦前承明夷卦，后启睽卦/);
+    assert.match(f.run(`TIPS.guaxu(lookupGua('111111'))`), /乾为首卦/);
     // 坤卦只有六三动：取法小字点名六三，六爻浮窗的例子落在同一爻
     const m = JSON.parse(f.run(`JSON.stringify(getMainReading(lookupGua('000000'), calculateChangeGua([8,8,6,8,8,8], '000000')))`));
-    assert.equal(m.how, '只有六三一根动爻，读它的爻辞。');
+    assert.equal(m.how, '仅六三一爻动，读本卦该爻爻辞。');
     assert.equal(m.at, 2);
-    assert.match(f.run(`TIPS.liuyao([8,8,6,8,8,8], 2)`), /主断读的是六三，也就是从下数第三根阴爻/);
+    assert.match(f.run(`TIPS.liuyao([8,8,6,8,8,8], 2)`), /此卦主断取六三，即自下第三阴爻/);
     // 浮窗标题取页面上的词本身，解释进 data-tip 并转义
     assert.equal(f.run(`term('本卦吉凶', '他说"吉"')`), '<span class="term" tabindex="0" data-tip="他说&quot;吉&quot;">本卦吉凶</span>');
     assert.match(f.run(`TIPS.yaotype(9, 'coin')`), /三枚都是背面/);
@@ -855,7 +855,7 @@ test('every casting method has a name, a one-line lead and a note, and survives 
 test('switching to number casting shows the two number fields, and a time cast needs nothing filled in', () => {
     const f = fixture();
     assert.equal(f.run("saveSetting('method', 'number')"), true);
-    assert.match(f.byId('methodHint').innerHTML, /先写问题/);
+    assert.match(f.byId('methodHint').innerHTML, /先书所问/);
     assert.equal(f.run('numbersShown()'), false);
     f.run('flipToNumbers(true, { quiet: true })');
     assert.equal(f.run('numbersShown()'), true);
