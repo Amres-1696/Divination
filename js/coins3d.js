@@ -249,7 +249,7 @@ const Coins3D = (() => {
         canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
         let renderer;
         try {
-            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true });
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true, stencil: false });
         } catch (e) { return null; }
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         renderer.setPixelRatio(dpr);
@@ -279,14 +279,16 @@ const Coins3D = (() => {
         const sun = new THREE.DirectionalLight(0xffffff, 0);
         sun.position.set(Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)).multiplyScalar(0.5);
         sun.castShadow = true;
-        sun.shadow.mapSize.set(1024, 1024);
-        const half = viewH * W / H / 2 + 0.05;
+        const shadowSize = mobile ? 512 : 1024;
+        sun.shadow.mapSize.set(shadowSize, shadowSize);
+        const viewW = viewH * W / H;
+        const half = viewW / 2 + 0.05;
         Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 0.01, far: 2 });
         sun.shadow.radius = 3;
         sun.shadow.bias = -0.0002;
         root.add(sun); root.add(sun.target);
         const floorMat = new THREE.ShadowMaterial({ opacity: 0.42 });
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), floorMat);
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(viewW * 1.15, viewH * 1.15), floorMat);
         floor.receiveShadow = true; root.add(floor);
         const blobTex = (() => {
             const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
@@ -300,9 +302,10 @@ const Coins3D = (() => {
             const b = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
             b.position.z = 0.00005; b.visible = false; root.add(b); blobs.push(b);
         }
-        // 运动模糊：飞着时按快门 0.5 帧取多个时刻分别渲再平均（桌面 6 帧 / 移动 4 帧），阴影每帧只算一次，
-        // 既保留丝滑拖影和柔和阴影，又比原版 8 遍 + 8 次阴影大幅省电；不支持 HalfFloat FBO 时自动回退单遍
-        const N = mobile ? 4 : 6;
+        // 运动模糊：飞着时按快门取 6 个时刻分别渲再平均（移动端使用 0.55× 模糊缓冲，停稳时全分辨率直出），
+        // 阴影每帧只算一次，兼顾丝滑连续的快门拖影、柔和阴影与移动端高帧率；不支持 HalfFloat FBO 时自动回退单遍
+        const N = 6;
+        const blurScale = mobile ? 0.55 : 1;
         let useBlur = true;
         let rts = [], avg = null, quadGeo = null, quadScene = null, quadCam = null;
         function disposeBlur() {
@@ -316,8 +319,8 @@ const Coins3D = (() => {
         }
         if (useBlur) {
             try {
-                const rtW = Math.max(1, Math.round(W * dpr)), rtH = Math.max(1, Math.round(H * dpr));
-                rts = Array.from({ length: N }, () => new THREE.WebGLRenderTarget(rtW, rtH, { type: THREE.HalfFloatType }));
+                const rtW = Math.max(1, Math.round(W * dpr * blurScale)), rtH = Math.max(1, Math.round(H * dpr * blurScale));
+                rts = Array.from({ length: N }, () => new THREE.WebGLRenderTarget(rtW, rtH, { type: THREE.HalfFloatType, stencilBuffer: false }));
                 avg = new THREE.ShaderMaterial({
                     uniforms: Object.fromEntries(Array.from({ length: N }, (_, i) => ['t' + i, { value: rts[i].texture }]).concat([['n', { value: N }]])),
                     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
