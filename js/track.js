@@ -15,13 +15,20 @@ const TRACK_SITES = [
 const _trackOn = typeof location !== 'undefined' && TRACK_SITES.includes(location.hostname);
 
 // 推广来源：网址带 ?from=xxx 进来的，本次会话里一直记着
+let _memSource = '';
 function trackSource() {
+    let p = '';
     try {
-        const p = new URLSearchParams(location.search).get('from');
-        if (p) sessionStorage.setItem('tianyan_from', p.slice(0, 32));
-        return sessionStorage.getItem('tianyan_from') || '';
+        p = (new URLSearchParams(location.search).get('from') || '').slice(0, 32);
+    } catch (e) { /* 忽略无效地址 */ }
+    if (p) _memSource = p;
+    try {
+        if (p) sessionStorage.setItem('tianyan_from', p);
+        const stored = sessionStorage.getItem('tianyan_from') || '';
+        if (stored) _memSource = stored;
+        return stored || _memSource;
     } catch (e) {
-        return '';
+        return _memSource;
     }
 }
 

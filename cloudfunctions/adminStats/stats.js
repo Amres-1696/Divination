@@ -32,8 +32,8 @@ function buildStats({ visits, readings, days, now = Date.now(), allTime }) {
     const w = windowOf(days, now);
     const withT = rows => rows.map(r => ({ ...r, t: ms(r.created_at) }));
     const allV = withT(visits), allR = withT(readings);
-    const v = allV.filter(r => r.t >= w.start);
-    const r = allR.filter(x => x.t >= w.start);
+    const v = allV.filter(r => r.t >= w.start && r.t <= now);
+    const r = allR.filter(x => x.t >= w.start && x.t <= now);
     const pv = allV.filter(x => x.t >= w.prevStart && x.t < w.prevEnd);
     const pr = allR.filter(x => x.t >= w.prevStart && x.t < w.prevEnd);
 

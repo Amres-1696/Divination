@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#17396E">
 <title>天衍 · 背面</title>
@@ -24,8 +24,8 @@
   --paper-2: #E2E7ED;
   --ink: #17396E;
   --ink-deep: #0F2A54;
-  --ink-2: rgba(23, 57, 110, .72);
-  --ink-3: rgba(23, 57, 110, .52);
+  --ink-2: rgba(23, 57, 110, .82);
+  --ink-3: rgba(23, 57, 110, .71);
   --rule: rgba(23, 57, 110, .2);
   --zhu: #D63A16;
   --front: #17396E;
@@ -39,26 +39,35 @@
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; background: #0B2146; }
 html.on-back { background: var(--paper); }
-body { margin: 0; min-height: 100vh; color: var(--ink); font-family: var(--text); font-size: 15px; line-height: 1.7; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; color: var(--ink); font-family: var(--text); font-size: 15px; line-height: 1.7; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 button, input { font: inherit; color: inherit; }
-button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+a, button, .hr, .cell, .recent li { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .num { font-family: var(--display); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
 
 /* ---------- 正面：登录 ---------- */
 .front {
-  position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px;
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; flex-direction: column; align-items: center;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   color: var(--front-ink);
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"),
     radial-gradient(110% 85% at 50% 46%, #1F4A88 0%, var(--front) 52%, #10294F 100%);
   transform-origin: 50% 50%;
 }
-.front::before { content: ""; position: absolute; inset: 18px; border: 1px solid rgba(238, 242, 247, .26); pointer-events: none; }
+.front::before {
+  content: ""; position: absolute;
+  top: max(18px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom)); left: max(18px, env(safe-area-inset-left));
+  border: 1px solid rgba(238, 242, 247, .26); pointer-events: none;
+}
 .front-ring { position: absolute; left: 50%; top: 50%; width: min(86vmin, 640px); aspect-ratio: 1; transform: translate(-50%, -50%); color: rgba(238, 242, 247, .5); pointer-events: none; }
-.gate { position: relative; width: min(100%, 340px); text-align: center; }
+.gate { position: relative; width: min(100%, 340px); margin: auto; text-align: center; }
 .gate h1 { font-family: var(--display); font-weight: 400; font-size: clamp(56px, 13vw, 76px); letter-spacing: .18em; text-indent: .18em; line-height: 1.1; }
 .gate-note { margin-top: 10px; color: #C5D1E2; font-size: 15px; }
 .gate form { margin-top: 44px; }
@@ -86,7 +95,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
 
 /* ---------- 背面 ---------- */
 .back {
-  position: relative; min-height: 100vh; padding: 0 var(--pad) 56px; overflow: hidden;
+  position: relative; min-height: 100vh; min-height: 100dvh;
+  padding: env(safe-area-inset-top) calc(var(--pad) + env(safe-area-inset-right)) calc(56px + env(safe-area-inset-bottom)) calc(var(--pad) + env(safe-area-inset-left));
+  overflow: hidden;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .09 0 0 0 0 .22 0 0 0 0 .43 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"),
     radial-gradient(90% 60% at 78% 0%, rgba(23, 57, 110, .07), transparent 70%),
@@ -194,12 +205,13 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
 .recent li:hover, .recent li.on { background: linear-gradient(90deg, transparent, rgba(23, 57, 110, .06) 12%, rgba(23, 57, 110, .06) 88%, transparent); }
 .r-at { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .r-at b { display: block; font-weight: 400; font-size: 15px; color: var(--ink); font-family: var(--display); }
-.r-gua { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-family: var(--display); font-size: 18px; line-height: 1.3; }
-.r-gua .pair { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; }
+.r-gua { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; font-family: var(--display); font-size: 18px; line-height: 1.3; }
+.r-gua .pair { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; max-width: 100%; }
 .r-gua svg { width: 20px; height: 20px; flex: none; }
 .r-gua .to { color: var(--ink-3); font-family: var(--text); font-size: 13px; }
 .r-gua .still { font-family: var(--text); font-size: 13px; color: var(--ink-3); }
-.r-meta { font-size: 13px; color: var(--ink-2); text-align: right; line-height: 1.45; }
+.r-meta { font-size: 13px; color: var(--ink-2); text-align: right; line-height: 1.45; overflow-wrap: anywhere; }
+.r-src { display: block; }
 .zhu { color: var(--zhu); }
 
 /* 三栏 */
@@ -216,7 +228,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
 .src-sub { margin-top: 5px; font-size: 13px; color: var(--ink-2); }
 
 .hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; height: 150px; align-items: end; border-bottom: 1px solid var(--ink); }
-.hr { position: relative; height: 100%; display: flex; align-items: flex-end; }
+.hr { position: relative; height: 100%; display: flex; align-items: flex-end; cursor: pointer; }
 .hr i { display: block; width: 100%; height: var(--v); background: rgba(23, 57, 110, .2); position: relative; min-height: 1px; }
 .hr i::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--r); background: var(--ink); }
 .hr:hover i, .hr.on i { background: rgba(23, 57, 110, .38); }
@@ -233,7 +245,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
 .split-bar i:nth-child(3) { background: var(--ink); opacity: .55; box-shadow: none; }
 .split-bar i:nth-child(4) { background: none; box-shadow: inset 0 0 0 1.5px var(--ink); opacity: .55; }
 .split-bar i:nth-child(5) { background: var(--ink); opacity: .28; box-shadow: none; }
-.split-key { display: flex; justify-content: space-between; margin-top: 6px; font-size: 14px; gap: 12px; }
+.split-key { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 6px; font-size: 14px; gap: 6px 12px; }
 .split-key .num { font-size: 18px; margin-left: 5px; }
 .moves-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
 .mv { text-align: center; }
@@ -252,9 +264,14 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
   .cols { grid-template-columns: 1fr 1fr; }
   .cols .col:first-child { grid-column: 1 / -1; }
 }
+@media (max-width: 768px), (pointer: coarse) {
+  #pw { font-size: 18px; }
+}
 @media (max-width: 720px) {
   body { font-size: 15px; }
   .top { padding-top: 16px; }
+  .range button { min-height: 40px; padding: 8px 13px; }
+  .link { min-height: 40px; display: inline-flex; align-items: center; }
   .stamp { order: 3; width: 100%; }
   .reading { grid-template-columns: 1fr; align-items: start; }
   .today { border-left: 0; border-top: 1px solid var(--rule); padding: 14px 0 0; }
@@ -273,7 +290,19 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
   .sq-h { font-size: 13px; }
   .pick { padding-left: 0; }
   .recent li { grid-template-columns: 4.6em minmax(0, 1fr) auto; gap: 2px 10px; }
-  .r-gua { font-size: 17px; }
+  .r-gua { font-size: 16px; gap: 4px 8px; }
+  .r-gua .pair { gap: 6px; }
+}
+@media (max-width: 420px) {
+  .reading h1 { font-size: clamp(44px, 13vw, 60px); }
+  .recent li { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; }
+  .r-at { display: flex; align-items: baseline; gap: 6px; }
+  .r-at b { display: inline; }
+  .r-meta { grid-column: 2; grid-row: 1; text-align: right; }
+  .r-src { display: inline; }
+  .r-src::before { content: " · "; color: var(--ink-3); }
+  .r-gua { grid-column: 1 / -1; grid-row: 2; }
+  .r-gua .pair { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
   .front.leave, .front.enter, .back.enter, .back.leave { animation-duration: .01s; }
@@ -393,13 +422,17 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
 
   let days = Number(store.get(DAYS_KEY));
   if (![7, 30, 90].includes(days)) days = 30;
+  let pendingDays = null;
   let password = store.get(PW_KEY) || '';
   let data = null;
+  let reqSeq = 0;
+  let activeController = null;
+  let leavingBack = false;
 
   // ---------- 卦 ----------
   // data.js 的键是六位 0/1，上爻在前
   const TRI = [['乾', '111'], ['兑', '011'], ['离', '101'], ['震', '001'], ['巽', '110'], ['坎', '010'], ['艮', '100'], ['坤', '000']];
-  const BIN_OF = {};
+  const BIN_OF = Object.create(null);
   Object.keys(GUA_LOOKUP).forEach(b => { BIN_OF[GUA_LOOKUP[b][0]] = b; });
 
   // 小卦画。bin 上爻在前；marks 里的爻位（0 = 初爻）画成朱色
@@ -414,48 +447,101 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
   const diffLines = (a, b) => a && b ? [0, 1, 2, 3, 4, 5].filter(i => a[5 - i] !== b[5 - i]) : [];
 
   // ---------- 取数 ----------
-  async function fetchStats(pw, d) {
-    if (MOCK) {
-      await new Promise(r => setTimeout(r, 260));
-      if (pw === '错') throw Object.assign(new Error('密码不对'), { auth: true });
-      return mockData(d, MOCK);
+  function cancelPending() {
+    reqSeq++;
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
     }
-    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ password: pw, days: d }) });
-    if (res.status === 401) throw Object.assign(new Error('密码不对'), { auth: true });
-    if (!res.ok) throw new Error('数据没取到（' + res.status + '），过会儿再试');
-    return res.json();
+    return reqSeq;
   }
-  const errText = err => err.auth ? '密码不对' : (err instanceof TypeError ? '连不上，过会儿再试' : (err.message || '连不上，过会儿再试'));
+  async function fetchStats(pw, d, signal) {
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, 15000);
+    const onAbort = () => ctrl.abort();
+    if (signal) {
+      if (signal.aborted) { clearTimeout(timer); throw Object.assign(new Error('已取消'), { aborted: true }); }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    try {
+      if (MOCK) {
+        await new Promise((resolve, reject) => {
+          const t = setTimeout(resolve, 260);
+          ctrl.signal.addEventListener('abort', () => {
+            clearTimeout(t);
+            reject(Object.assign(new Error(timedOut ? '请求超时，过会儿再试' : '已取消'), { aborted: !timedOut, timeout: timedOut }));
+          }, { once: true });
+        });
+        if (pw === '错') throw Object.assign(new Error('密码不对'), { auth: true });
+        return mockData(d, MOCK);
+      }
+      const res = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ password: pw, days: d }),
+        signal: ctrl.signal
+      });
+      if (res.status === 401) throw Object.assign(new Error('密码不对'), { auth: true });
+      if (!res.ok) throw new Error('数据没取到（' + res.status + '），过会儿再试');
+      return await res.json();
+    } catch (err) {
+      if (timedOut) throw Object.assign(new Error('请求超时，过会儿再试'), { timeout: true });
+      if (ctrl.signal.aborted || (err && err.name === 'AbortError')) throw Object.assign(new Error('已取消'), { aborted: true });
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    }
+  }
+  const errText = err => err && err.auth ? '密码不对' : (err instanceof TypeError ? '连不上，过会儿再试' : ((err && err.message) || '连不上，过会儿再试'));
 
   // ---------- 翻面 ----------
   const front = $('#front'), back = $('#back');
   function once(el, cls, done) {
+    if (el._animEnd) {
+      el.removeEventListener('animationend', el._animEnd);
+      el._animEnd = null;
+    }
+    el.classList.remove('enter', 'leave');
     if (calm) { done && done(); return; }
+    void el.offsetWidth;
     el.classList.add(cls);
-    el.addEventListener('animationend', function f(e) {
+    const f = e => {
       if (e.target !== el) return;
-      el.removeEventListener('animationend', f); el.classList.remove(cls); done && done();
-    });
+      el.removeEventListener('animationend', f);
+      el._animEnd = null;
+      el.classList.remove(cls);
+      done && done();
+    };
+    el._animEnd = f;
+    el.addEventListener('animationend', f);
   }
   function turnToBack() {
+    leavingBack = false;
     scrollTo(0, 0);
     once(front, 'leave', () => {
-      front.hidden = true; back.hidden = false;
+      front.hidden = true; $('#pw').hidden = false; back.hidden = false;
       document.documentElement.classList.add('on-back');
       render(true);
       once(back, 'enter');
     });
   }
   function turnToFront(msg) {
+    if (leavingBack) return;
+    cancelPending();
+    pendingDays = null;
+    back.classList.remove('busy');
     store.del(PW_KEY); password = ''; data = null;
-    $('#pw').value = ''; $('#gateErr').textContent = msg || ''; setGateBusy(false);
+    $('#pw').hidden = false; $('#pw').value = ''; $('#gateErr').textContent = msg || ''; setGateBusy(false);
     const show = () => {
+      leavingBack = false;
       back.hidden = true; front.hidden = false;
       document.documentElement.classList.remove('on-back');
       once(front, 'enter', () => $('#pw').focus());
-      if (calm) $('#pw').focus();
     };
     if (back.hidden) { front.hidden = false; $('#pw').focus(); return; }
+    leavingBack = true;
     scrollTo(0, 0);
     once(back, 'leave', show);
   }
@@ -466,42 +552,67 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
 
   $('#gateForm').addEventListener('submit', async e => {
     e.preventDefault();
+    if ($('#gateBtn').disabled) return;
     const pw = $('#pw').value;
     if (!pw) { $('#gateErr').textContent = '先输密码'; return; }
+    const seq = cancelPending();
+    const ctrl = new AbortController();
+    activeController = ctrl;
     setGateBusy(true); $('#gateErr').textContent = '';
     try {
-      data = await fetchStats(pw, days);
+      const res = await fetchStats(pw, days, ctrl.signal);
+      if (seq !== reqSeq) return;
+      data = res;
       password = pw; store.set(PW_KEY, pw);
       turnToBack();
     } catch (err) {
+      if (seq !== reqSeq || (err && err.aborted)) return;
       $('#gateErr').textContent = errText(err);
       setGateBusy(false);
       $('#pw').select();
+    } finally {
+      if (seq === reqSeq) activeController = null;
     }
   });
   $('#logoutBtn').addEventListener('click', () => turnToFront());
 
-  async function reload(cast) {
+  async function reload(cast, targetDays = days) {
+    const seq = cancelPending();
+    const ctrl = new AbortController();
+    activeController = ctrl;
+    pendingDays = targetDays;
+    markRange(targetDays);
     back.classList.add('busy'); $('#oops').hidden = true;
     try {
-      data = await fetchStats(password, days);
+      const res = await fetchStats(password, targetDays, ctrl.signal);
+      if (seq !== reqSeq) return;
+      days = targetDays;
+      store.set(DAYS_KEY, String(days));
+      pendingDays = null;
+      data = res;
       render(cast);
     } catch (err) {
+      if (seq !== reqSeq || (err && err.aborted)) return;
+      pendingDays = null;
+      markRange(days);
       if (err.auth) return turnToFront('密码不对，重新输一次');
       $('#oops').textContent = errText(err); $('#oops').hidden = false;
     } finally {
-      back.classList.remove('busy');
+      if (seq === reqSeq) {
+        activeController = null;
+        pendingDays = null;
+        back.classList.remove('busy');
+      }
     }
   }
-  $('#refreshBtn').addEventListener('click', () => reload(false));
+  $('#refreshBtn').addEventListener('click', () => reload(false, pendingDays ?? days));
   document.querySelectorAll('.range button').forEach(b => b.addEventListener('click', () => {
     const d = Number(b.dataset.days);
-    if (d === days) return;
-    days = d; store.set(DAYS_KEY, String(d)); markRange();
-    reload(true);
+    if (pendingDays !== null ? d === pendingDays : d === days) return;
+    reload(true, d);
   }));
-  function markRange() {
-    document.querySelectorAll('.range button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days)));
+  function markRange(activeDays = pendingDays ?? days) {
+    document.querySelectorAll('.range button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.days) === activeDays)));
   }
 
   // ---------- 六爻 ----------
@@ -614,8 +725,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
     setScrub(n - 1);
   }
   function setScrub(idx) {
+    if (!data) return;
     const el = $('#yaos'), daily = data.daily || [], n = daily.length;
-    if (!n) return;
+    if (!n || !Number.isFinite(idx)) return;
     idx = Math.max(0, Math.min(n - 1, idx));
     scrubAt = idx;
     const x = n > 1 ? idx / (n - 1) : .5;
@@ -634,11 +746,36 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
     const bar = $('#yaos .yao-bar');
     if (!bar || !data) return;
     const r = bar.getBoundingClientRect(), n = (data.daily || []).length;
-    setScrub(Math.round((e.clientX - r.left) / r.width * (n - 1)));
+    if (!r.width || !n) return;
+    const idx = n > 1 ? Math.round((e.clientX - r.left) / r.width * (n - 1)) : 0;
+    if (Number.isFinite(idx)) setScrub(idx);
   }
-  $('#yaos').addEventListener('pointermove', scrubFromEvent);
-  $('#yaos').addEventListener('pointerdown', scrubFromEvent);
-  $('#yaos').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && data) setScrub((data.daily || []).length - 1); });
+  const yaosEl = $('#yaos');
+  let touchScrub = null;
+  yaosEl.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') { scrubFromEvent(e); return; }
+    touchScrub = { id: e.pointerId, x: e.clientX, y: e.clientY, mode: 'pending' };
+  });
+  yaosEl.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse') { scrubFromEvent(e); return; }
+    if (!touchScrub || touchScrub.id !== e.pointerId) return;
+    if (touchScrub.mode === 'scroll') return;
+    if (touchScrub.mode === 'scrub') { scrubFromEvent(e); return; }
+    const dx = Math.abs(e.clientX - touchScrub.x), dy = Math.abs(e.clientY - touchScrub.y);
+    if (dy > 8 && dy >= dx) { touchScrub.mode = 'scroll'; return; }
+    if (dx > 10 && dx > dy * 1.2) { touchScrub.mode = 'scrub'; scrubFromEvent(e); }
+  });
+  yaosEl.addEventListener('pointerup', e => {
+    if (e.pointerType === 'mouse') return;
+    if (touchScrub && touchScrub.id === e.pointerId) {
+      if (touchScrub.mode === 'pending' && e.target.closest('.yao-bar')) scrubFromEvent(e);
+      touchScrub = null;
+    }
+  });
+  yaosEl.addEventListener('pointercancel', e => {
+    if (touchScrub && touchScrub.id === e.pointerId) touchScrub = null;
+  });
+  yaosEl.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && data) setScrub((data.daily || []).length - 1); });
 
   function renderReading(d) {
     const bin = yaoDefs.map(y => y.yang ? '1' : '0').reverse().join('');
@@ -658,15 +795,19 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
   }
 
   // ---------- 方图 ----------
-  let countOf = {}, totalReadings = 0, rankOf = {}, picked = '';
+  let countOf = Object.create(null), totalReadings = 0, rankOf = Object.create(null), picked = '';
   function renderSquare(d) {
     const list = d.hexagrams || [];
-    countOf = {}; rankOf = {};
-    list.forEach((h, i) => { countOf[h.gua] = h.count; rankOf[h.gua] = i + 1; });
+    countOf = Object.create(null); rankOf = Object.create(null);
+    list.forEach((h, i) => {
+      if (!h || typeof h.gua !== 'string') return;
+      countOf[h.gua] = h.count;
+      rankOf[h.gua] = i + 1;
+    });
     totalReadings = (d.total && d.total.readings) || 0;
-    const max = Math.max(1, ...list.map(h => h.count));
-    const seen = list.filter(h => h.count > 0).length;
-    const partial = !d.prev && list.length >= 12 && list.reduce((a, h) => a + h.count, 0) < totalReadings;
+    const max = Math.max(1, ...list.map(h => (h && h.count) || 0));
+    const seen = list.filter(h => h && h.count > 0 && typeof h.gua === 'string' && BIN_OF[h.gua]).length;
+    const partial = !d.prev && list.length >= 12 && list.reduce((a, h) => a + ((h && h.count) || 0), 0) < totalReadings;
     $('#guaNote').textContent = !totalReadings ? '这段时间还没人起卦。以后有人起到哪一卦，那一格就会染上颜色。'
       : (partial ? `顶上一排标的是上卦，左边一列标的是下卦，颜色越深起到的次数越多。现在只拿得到最多的 ${list.length} 卦，更新云函数后六十四卦都会有。`
         : `顶上一排标的是上卦，左边一列标的是下卦，颜色越深起到的次数越多。六十四卦里已经出过 ${seen} 卦` + (seen < 64 ? `，还有 ${64 - seen} 卦没人起到。` : '，一卦不落。'));
@@ -680,23 +821,30 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
       });
     });
     $('#square').innerHTML = html;
-    pick(list.length && list[0].count ? list[0].gua : '乾为天', true);
+    const firstValid = list.find(h => h && h.count > 0 && typeof h.gua === 'string' && BIN_OF[h.gua]);
+    pick(firstValid ? firstValid.gua : '乾为天', true);
   }
   function pick(name, quiet) {
+    const bin = typeof name === 'string' ? BIN_OF[name] : undefined;
+    if (!bin) {
+      picked = '';
+      document.querySelectorAll('#square .cell.on').forEach(el => el.classList.remove('on'));
+      $('#pick').innerHTML = '<div><p class="pick-name">暂无对应卦象</p><p class="pick-ci">点方图里的任意一格查看详情。</p></div>';
+      return;
+    }
     picked = name;
-    const bin = BIN_OF[name]; if (!bin) return;
     const c = countOf[name] || 0, g = GUA_LOOKUP[bin];
     document.querySelectorAll('#square .cell').forEach(el => el.classList.toggle('on', !quiet && el.dataset.gua === name));
-    $('#pick').innerHTML = `${glyph(bin)}<div><p class="pick-name">${name}<span>${c ? `起到 <span class="num">${fmt(c)}</span> 次，占 ${(c / Math.max(1, totalReadings) * 100).toFixed(1)}%` + (rankOf[name] === 1 ? '，最多' : `，排第 ${rankOf[name]}`) : '这段时间没人起到'}</span></p><p class="pick-ci">${esc(g[1])}</p></div>`;
+    $('#pick').innerHTML = `${glyph(bin)}<div><p class="pick-name">${esc(name)}<span>${c ? `起到 <span class="num">${fmt(c)}</span> 次，占 ${(c / Math.max(1, totalReadings) * 100).toFixed(1)}%` + (rankOf[name] === 1 ? '，最多' : `，排第 ${rankOf[name]}`) : '这段时间没人起到'}</span></p><p class="pick-ci">${esc(g[1])}</p></div>`;
   }
   $('#square').addEventListener('pointerover', e => { const c = e.target.closest('.cell'); if (c && e.pointerType === 'mouse') pick(c.dataset.gua); });
   $('#square').addEventListener('click', e => { const c = e.target.closest('.cell'); if (c) pick(c.dataset.gua); });
 
   // 最近起的卦：指到哪一条，方图上就把本卦和之卦连起来
-  const METHOD = { coin: '铜钱', time: '占时', number: '报数', bazi: '生辰', natal: '本命' };
-  const KNOWN = { xiaoheihe: '小黑盒', bilibili: 'B 站', weibo: '微博', tieba: '贴吧', zhihu: '知乎', wechat: '微信', qq: 'QQ', douyin: '抖音', xhs: '小红书', share: '朋友分享' };
+  const METHOD = Object.assign(Object.create(null), { coin: '铜钱', time: '占时', number: '报数', bazi: '生辰', natal: '本命' });
+  const KNOWN = Object.assign(Object.create(null), { xiaoheihe: '小黑盒', bilibili: 'B 站', weibo: '微博', tieba: '贴吧', zhihu: '知乎', wechat: '微信', qq: 'QQ', douyin: '抖音', xhs: '小红书', share: '朋友分享' });
   function sourceName(s) {
-    if (!s) return { name: '直接打开' };
+    if (!s || typeof s !== 'string') return { name: '直接打开' };
     if (s.startsWith('ref:')) return { name: s.slice(4), note: '点过来的' };
     return KNOWN[s] ? { name: KNOWN[s], note: s } : { name: s };
   }
@@ -704,24 +852,28 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
     const list = d.recent || [];
     if (!list.length) { $('#recent').innerHTML = '<li class="empty" style="display:block;border:0">还没有。</li>'; return; }
     $('#recent').innerHTML = list.map((r, i) => {
-      const a = BIN_OF[r.gua], b = BIN_OF[r.changeGua], [date, time] = String(r.at).split(' ');
+      const a = typeof r.gua === 'string' ? BIN_OF[r.gua] : undefined;
+      const b = typeof r.changeGua === 'string' ? BIN_OF[r.changeGua] : undefined;
+      const [date, time] = String(r.at || '').split(' ');
       const src = sourceName(r.source);
+      const methodLabel = typeof r.method === 'string' && METHOD[r.method] ? METHOD[r.method] : esc(r.method);
       const to = r.changeGua && b
         ? `<span class="pair"><span class="to">变</span>${glyph(b, diffLines(a, b))}<span>${esc(r.changeGua)}</span></span>`
         : '<span class="still">没有动爻</span>';
       return `<li data-i="${i}" tabindex="0"><span class="r-at"><b>${esc(time || '')}</b>${esc((date || '').replace('-', '/'))}</span>
         <span class="r-gua"><span class="pair">${a ? glyph(a) : ''}<span>${esc(r.gua)}</span></span>${to}</span>
-        <span class="r-meta">${METHOD[r.method] || esc(r.method)}${r.changing ? `　<span class="zhu">${r.changing} 爻动</span>` : ''}<br>${esc(src.name)}</span></li>`;
+        <span class="r-meta">${methodLabel}${r.changing ? `　<span class="zhu">${esc(r.changing)} 爻动</span>` : ''}<span class="r-src">${esc(src.name)}</span></span></li>`;
     }).join('');
   }
   function linkRecent(i) {
     const svg = $('#sqLink'); svg.innerHTML = '';
     document.querySelectorAll('#square .cell.from, #square .cell.to').forEach(el => el.classList.remove('from', 'to'));
     document.querySelectorAll('#recent li.on').forEach(el => el.classList.remove('on'));
-    const r = i >= 0 && data && data.recent && data.recent[i];
+    const r = Number.isInteger(i) && i >= 0 && data && data.recent && data.recent[i];
     if (!r) return;
     const li = document.querySelector(`#recent li[data-i="${i}"]`); li && li.classList.add('on');
-    const cell = name => name && document.querySelector(`#square .cell[data-gua="${name}"]`);
+    const cells = Array.from(document.querySelectorAll('#square .cell'));
+    const cell = name => (typeof name === 'string' && name) ? (cells.find(el => el.dataset.gua === name) || null) : null;
     const A = cell(r.gua), B = cell(r.changeGua);
     if (A) A.classList.add('from');
     if (!A || !B) return;
@@ -745,7 +897,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
     if (!list.length) { $('#sources').innerHTML = '<li class="empty" style="border:0">这段时间还没人来。</li>'; return; }
     const max = Math.max(1, ...list.map(s => s.visits));
     $('#sources').innerHTML = list.map(s => {
-      const n = sourceName(s.source), tagged = s.source && !s.source.startsWith('ref:');
+      const n = sourceName(s.source), tagged = typeof s.source === 'string' && s.source && !s.source.startsWith('ref:');
       return `<li><div class="src-row"><span class="src-name">${esc(n.name)}${n.note ? `<small>${esc(n.note)}</small>` : ''}</span><span class="src-n num">${fmt(s.visits)}<small>次</small></span></div>
         <div class="src-bar" style="--w:${(s.visits / max * 100).toFixed(1)}%"></div>
         <p class="src-sub">${fmt(s.visitors)} 个人${tagged ? `，起了 ${fmt(s.readings)} 卦` : ''}</p></li>`;
@@ -762,10 +914,28 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
     const night = hrs.filter(h => h.hour >= 23 || h.hour < 5).reduce((a, h) => a + h.visits, 0);
     const rest = total ? `最热闹的是 ${peak.hour} 点，${SHICHEN[Math.floor((peak.hour + 1) % 24 / 2)]}时。夜里 23 点到早上 5 点来的占 ${pct(night, total)}。` : '这段时间还没人来。';
     const read = h => { $('#hoursRead').textContent = h ? `${h.hour} 点到 ${h.hour + 1} 点：访问 ${fmt(h.visits)} 次，起了 ${fmt(h.readings)} 卦。` : rest; };
-    read(null);
     const el = $('#hours');
-    el.onpointerover = e => { const c = e.target.closest('.hr'); if (c) read(hrs[Number(c.dataset.h)]); };
-    el.onpointerleave = () => read(null);
+    let pinnedHour = -1;
+    const showHour = hIdx => {
+      el.querySelectorAll('.hr').forEach(node => node.classList.toggle('on', Number(node.dataset.h) === hIdx));
+      read(hIdx >= 0 ? hrs[hIdx] : null);
+    };
+    showHour(-1);
+    el.onpointerover = e => {
+      if (e.pointerType !== 'mouse') return;
+      const c = e.target.closest('.hr');
+      if (c) showHour(Number(c.dataset.h));
+    };
+    el.onpointerleave = e => {
+      if (e.pointerType === 'mouse') showHour(pinnedHour);
+    };
+    el.onclick = e => {
+      const c = e.target.closest('.hr');
+      if (!c) return;
+      const idx = Number(c.dataset.h);
+      pinnedHour = pinnedHour === idx ? -1 : idx;
+      showHour(pinnedHour);
+    };
   }
 
   function renderSplits(d) {
@@ -815,16 +985,24 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
   // ---------- 开场 ----------
   markRange();
   if (password) {
+    const seq = cancelPending();
+    const ctrl = new AbortController();
+    activeController = ctrl;
     setGateBusy(true);
-    $('#gateForm').querySelector('input').hidden = true;
-    fetchStats(password, days).then(d => { data = d; turnToBack(); })
-      .catch(err => {
-        $('#gateForm').querySelector('input').hidden = false; setGateBusy(false);
-        if (err.auth) { store.del(PW_KEY); password = ''; $('#gateErr').textContent = '密码不对，重新输一次'; }
-        else { $('#gateErr').textContent = errText(err); $('#pw').value = password; }
-        $('#pw').focus();
-      })
-      .finally(() => { $('#gateForm').querySelector('input').hidden = false; });
+    $('#pw').hidden = true;
+    fetchStats(password, days, ctrl.signal).then(d => {
+      if (seq !== reqSeq) return;
+      data = d;
+      turnToBack();
+    }).catch(err => {
+      if (seq !== reqSeq || (err && err.aborted)) return;
+      $('#pw').hidden = false; setGateBusy(false);
+      if (err.auth) { store.del(PW_KEY); password = ''; $('#gateErr').textContent = '密码不对，重新输一次'; }
+      else { $('#gateErr').textContent = errText(err); $('#pw').value = password; }
+      $('#pw').focus();
+    }).finally(() => {
+      if (seq === reqSeq) activeController = null;
+    });
   } else {
     $('#pw').focus();
   }

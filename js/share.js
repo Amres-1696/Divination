@@ -204,7 +204,13 @@ function scrubShareCardExternalUrls(card, view) {
 }
 
 function canvasToBlob(canvas, type) {
-    return new Promise(resolve => canvas.toBlob(resolve, type, 1.0));
+    return new Promise((resolve, reject) => {
+        try {
+            canvas.toBlob(resolve, type, 1.0);
+        } catch (e) {
+            reject(e);
+        }
+    });
 }
 
 function isIOS() {
@@ -237,13 +243,6 @@ function renderShareCanvas(card, scale) {
     });
 }
 
-function assertCanvasExportable(canvas) {
-    // 比等到 toBlob 再报 SecurityError 更早发现污染，并立即走纯色兜底。
-    const ctx = canvas && canvas.getContext && canvas.getContext('2d');
-    if (!ctx) throw new Error('无法读取分享画布');
-    ctx.getImageData(0, 0, 1, 1);
-}
-
 // html2canvas 近 200KB，只有出分享图才用：不放进首屏，页面空闲时再悄悄取来，点分享时多半已经在了
 let _html2canvasLoad = null;
 function loadHtml2canvas() {
@@ -252,7 +251,11 @@ function loadHtml2canvas() {
         _html2canvasLoad = new Promise(resolve => {
             const s = document.createElement('script');
             s.src = 'html2canvas.min.js';
-            s.onload = () => resolve(typeof html2canvas === 'function');
+            s.onload = () => {
+                const ok = typeof html2canvas === 'function';
+                if (!ok) { _html2canvasLoad = null; s.remove(); }
+                resolve(ok);
+            };
             s.onerror = () => { _html2canvasLoad = null; s.remove(); resolve(false); };
             document.head.appendChild(s);
         });
@@ -260,15 +263,55 @@ function loadHtml2canvas() {
     return _html2canvasLoad;
 }
 
+function attachShareFocusTrap(container) {
+    if (!container || container._trapKey || !container.addEventListener) return;
+    container._trapKey = e => {
+        if (e.key !== 'Tab' || !container.classList.contains('show')) return;
+        const box = container.querySelector('.share-box') || container;
+        const nodes = Array.from(box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+            .filter(el => !el.hidden && (el.offsetParent !== null || el === document.activeElement));
+        if (!nodes.length) return;
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        const inside = box.contains ? box.contains(document.activeElement) : true;
+        if (e.shiftKey) {
+            if (document.activeElement === first || !inside) { e.preventDefault(); last.focus(); }
+        } else {
+            if (document.activeElement === last || !inside) { e.preventDefault(); first.focus(); }
+        }
+    };
+    container.addEventListener('keydown', container._trapKey);
+}
+
+function detachShareFocusTrap(container) {
+    if (!container || !container._trapKey) return;
+    if (container.removeEventListener) container.removeEventListener('keydown', container._trapKey);
+    container._trapKey = null;
+}
+
+function syncShareDialogLock() {
+    if (typeof syncDialogLock === 'function') {
+        syncDialogLock();
+    } else {
+        const locked = Boolean(document.querySelector('.history-panel.show, .share-image-container.show, .detail-overlay.show, .confirm-overlay.show'));
+        document.body.classList.toggle('dialog-open', locked);
+        if (document.documentElement && document.documentElement.classList) {
+            document.documentElement.classList.toggle('dialog-open', locked);
+        }
+    }
+}
+
 // 分享图的出场是「拼版」：先画出一张空版（外框、裁切线、网格），后台同时出图；
 // 图出好以后，结果页上的卦画、卦名、所问、主断各自飞到版上的位置，最后换成生成好的图片。
 // 顺序是「先出图，再飞」：html2canvas 会占住主线程，飞行和它错开才不卡。
 // 版框的线条只动 transform / opacity，出图占着主线程时也照样画得动。
 let _shareRun = 0;
+let _shareFlyerTimer = 0;
 async function shareAsImage() {
     const data = getCurrentGuaData();
     if (!data || !data.gua) { showToast('请先起一卦', 'error'); return; }
     const run = ++_shareRun;
+    clearTimeout(_shareFlyerTimer);
+    _shareFlyerTimer = 0;
     const container = document.getElementById('shareImageContainer');
     const preview = document.getElementById('shareImagePreview');
     const reduce = _reduceShareMotion();
@@ -292,7 +335,14 @@ async function shareAsImage() {
     const cardStyle = getComputedStyle(card), base = plate.querySelector('.sp-base');
     base.style.backgroundColor = cardStyle.backgroundColor;
     base.style.backgroundImage = cardStyle.backgroundImage;
+    if (!container.classList.contains('show')) {
+        container._opener = typeof document !== 'undefined' ? document.activeElement : null;
+    }
     container.classList.add('show');
+    syncShareDialogLock();
+    attachShareFocusTrap(container);
+    const closeBtn = document.getElementById('closeShareBtn');
+    if (closeBtn && closeBtn.focus) closeBtn.focus({ preventScroll: true });
     pressShareButton();
     const framed = reduce ? Promise.resolve() : drawSharePlate(plate);
     const alive = () => run === _shareRun && container.classList.contains('show');
@@ -303,11 +353,14 @@ async function shareAsImage() {
         if (!(await loadHtml2canvas())) throw new Error('分享组件没加载出来，检查一下网络再试');
         if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
         if (!alive()) return;
-        scrubShareCardExternalUrls(card, window);
         const canvas = await renderShareCanvas(card, isMobile() ? 1.5 : 2);
-        assertCanvasExportable(canvas);
         if (!canvas || !canvas.width || !canvas.height) throw new Error('起卦签没生成出来');
-        const blob = await canvasToBlob(canvas, 'image/png');
+        let blob;
+        try {
+            blob = await canvasToBlob(canvas, 'image/png');
+        } finally {
+            canvas.width = canvas.height = 0;
+        }
         if (!blob) throw new Error('图片没能导出');
         if (!alive()) return;
         const objectUrl = URL.createObjectURL(blob);
@@ -319,6 +372,10 @@ async function shareAsImage() {
         img.id = 'sharePreviewImg';
         img.className = 'share-plate-img';
         img.alt = '起卦签';
+        img.onerror = function() {
+            this.onerror = null;
+            preview.innerHTML = '<p class="share-error">预览没显示出来，可以直接点「保存图片」。</p>';
+        };
         img.src = objectUrl;
         try { if (img.decode) await img.decode(); } catch (e) {}
         await framed;
@@ -329,7 +386,9 @@ async function shareAsImage() {
         img.classList.add('in');
         // 等图片完全显出来再撤飞行层：两层同时一个淡入一个淡出，叠在一起会短暂发浅，像闪了一下。
         // 爻条和图上的像素对得上，直接撤掉；卦名的字和图上的渲染略有出入，在不透明的图上再淡去
-        setTimeout(() => {
+        _shareFlyerTimer = setTimeout(() => {
+            _shareFlyerTimer = 0;
+            if (!alive()) return;
             document.querySelectorAll('.share-flyer-bar').forEach(f => f.remove());
             document.querySelectorAll('.share-flyer').forEach(f => {
                 const a = f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
@@ -337,10 +396,6 @@ async function shareAsImage() {
             });
         }, 260);
         if (isMobile()) preview.insertAdjacentHTML('beforeend', '<p class="share-hint">长按图片可保存到相册</p>');
-        img.onerror = function() {
-            this.onerror = null;
-            preview.innerHTML = '<p class="share-error">预览没显示出来，可以直接点「保存图片」。</p>';
-        };
 
         const fileName = '天衍_' + data.gua[0] + '_' + Date.now() + '.png';
         const downloadBtn = document.getElementById('shareDownloadBtn');
@@ -571,9 +626,23 @@ function shareCloseMotion(container) {
 
 function closeShare() {
     _shareRun++;   // 还在出图、拼版的这一轮作废，后面的步骤都不再执行
+    clearTimeout(_shareFlyerTimer);
+    _shareFlyerTimer = 0;
     const container = document.getElementById('shareImageContainer');
-    if (container.classList.contains('show')) shareCloseMotion(container);
-    container.classList.remove('show');
+    const wasOpen = container && container.classList.contains('show');
+    if (wasOpen) shareCloseMotion(container);
+    if (container) {
+        container.classList.remove('show');
+        detachShareFocusTrap(container);
+    }
+    syncShareDialogLock();
+    if (wasOpen && container._opener) {
+        const opener = container._opener;
+        container._opener = null;
+        if (typeof opener.focus === 'function' && (!document.contains || document.contains(opener))) {
+            opener.focus({ preventScroll: true });
+        }
+    }
     if (_lastBlobUrl) {
         URL.revokeObjectURL(_lastBlobUrl);
         _lastBlobUrl = null;
@@ -591,22 +660,50 @@ function buildShareLink(lines, opts) {
     opts = opts || {};
     const p = new URLSearchParams();
     p.set('y', lines.join(''));
-    const d = /(\d{4})\D(\d{1,2})\D(\d{1,2})/.exec(opts.date || '');
-    if (d) p.set('d', d[1] + d[2].padStart(2, '0') + d[3].padStart(2, '0'));
+    let dateCode = '';
+    if (opts.createdAt) {
+        const dt = new Date(opts.createdAt);
+        if (!isNaN(dt.getTime())) {
+            dateCode = String(dt.getFullYear())
+                + String(dt.getMonth() + 1).padStart(2, '0')
+                + String(dt.getDate()).padStart(2, '0');
+        }
+    }
+    if (!dateCode) {
+        const d = /(\d{4})\D(\d{1,2})\D(\d{1,2})/.exec(opts.date || '');
+        if (d) dateCode = d[1] + d[2].padStart(2, '0') + d[3].padStart(2, '0');
+    }
+    if (dateCode) p.set('d', dateCode);
     if (SHARE_METHOD_CODE[opts.method]) p.set('m', SHARE_METHOD_CODE[opts.method]);
     if (opts.question) p.set('q', String(opts.question).trim().slice(0, 80));
     p.set('from', 'share');
-    return (opts.base || (location.origin + location.pathname)) + '?' + p.toString();
+    let base = opts.base;
+    if (!base && typeof location !== 'undefined') {
+        if (location.origin && location.origin !== 'null') base = location.origin + location.pathname;
+        else if (location.href) base = location.href.split(/[?#]/)[0];
+        else base = location.pathname || '';
+    }
+    return (base || '') + '?' + p.toString();
 }
 function parseShareLink(search) {
     const p = new URLSearchParams(search || '');
     const y = p.get('y') || '';
     if (!/^[6-9]{6}$/.test(y)) return null;
     const d = /^(\d{4})(\d{2})(\d{2})$/.exec(p.get('d') || '');
+    let dateStr = '';
+    if (d) {
+        const yr = Number(d[1]), mo = Number(d[2]), dy = Number(d[3]);
+        if (yr >= 1900 && yr <= 2100 && mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
+            const dt = new Date(yr, mo - 1, dy);
+            if (dt.getFullYear() === yr && dt.getMonth() === mo - 1 && dt.getDate() === dy) {
+                dateStr = `${yr}/${mo}/${dy}`;
+            }
+        }
+    }
     return {
         lines: Array.from(y, Number),
         question: (p.get('q') || '').trim().slice(0, 80),
-        date: d ? `${d[1]}/${Number(d[2])}/${Number(d[3])}` : '',
+        date: dateStr,
         method: Object.keys(SHARE_METHOD_CODE).find(k => SHARE_METHOD_CODE[k] === p.get('m'))
     };
 }
@@ -635,12 +732,17 @@ function copyText(text) {
 function legacyCopy(text) {
     const ta = document.createElement('textarea');
     ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.cssText = 'position:fixed;top:-100px;opacity:0';
+    ta.readOnly = false;
+    ta.contentEditable = 'true';
+    ta.style.cssText = 'position:fixed;top:-100px;left:0;font-size:16px;opacity:0';
     document.body.appendChild(ta);
-    ta.select();
     let ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) {}
+    try {
+        ta.focus();
+        ta.select();
+        if (typeof ta.setSelectionRange === 'function') ta.setSelectionRange(0, text.length);
+        ok = document.execCommand('copy');
+    } catch (e) {}
     ta.remove();
     return ok;
 }
@@ -654,7 +756,7 @@ function initShareLinkPanel(root) {
     const urlEl = panel.querySelector('#linkUrl');
     const withQ = panel.querySelector('#linkWithQ');
     const current = () => buildShareLink(Array.from(r.dataset.lines, Number), {
-        date: r.dataset.date, method: r.dataset.method,
+        date: r.dataset.date, createdAt: r.dataset.createdAt, method: r.dataset.method,
         question: withQ && withQ.checked ? r.dataset.question : ''
     });
     const refresh = () => { urlEl.value = current(); };

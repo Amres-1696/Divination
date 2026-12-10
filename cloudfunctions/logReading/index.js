@@ -16,6 +16,7 @@ const ALLOWED_ORIGINS = [
 ];
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const guaName = v => (typeof v === 'string' && /^[\u4e00-\u9fff]{1,8}$/.test(v.trim()) ? v.trim() : '');
 
 function reply(statusCode, origin) {
     const headers = { 'Cache-Control': 'no-store' };
@@ -43,6 +44,7 @@ exports.main = async (event) => {
     } catch (e) {
         return reply(400, origin);
     }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return reply(400, origin);
 
     const common = {
         source: str(data.from, 32),      // 推广来源，网址里的 ?from=
@@ -58,20 +60,20 @@ exports.main = async (event) => {
         row = { ...common, ref: str(data.ref, 100) };
     } else {
         // 起卦：卦用六位二进制表示（自下而上读完后反转，和前端 fullBin 一致）
-        const bin = str(data.bin, 6);
-        if (!/^[01]{6}$/.test(bin)) return reply(400, origin);
-        const changeBin = /^[01]{6}$/.test(data.changeBin || '') ? data.changeBin : null;
+        if (typeof data.bin !== 'string' || !/^[01]{6}$/.test(data.bin)) return reply(400, origin);
+        const bin = data.bin;
+        const changeBin = typeof data.changeBin === 'string' && /^[01]{6}$/.test(data.changeBin) ? data.changeBin : null;
         const changing = Array.isArray(data.changing)
-            ? data.changing.filter(n => Number.isInteger(n) && n >= 0 && n <= 5).slice(0, 6)
+            ? [...new Set(data.changing.filter(n => Number.isInteger(n) && n >= 0 && n <= 5))].slice(0, 6)
             : [];
         table = 'readings';
         row = {
             ...common,
             bin,
-            gua: str(data.gua, 8),
+            gua: guaName(data.gua),
             changing,
             change_bin: changeBin,
-            change_gua: str(data.changeGua, 8),
+            change_gua: guaName(data.changeGua),
             method: ['coin', 'time', 'number', 'bazi', 'natal'].includes(data.method) ? data.method : 'coin'
         };
     }

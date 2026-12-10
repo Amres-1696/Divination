@@ -35,6 +35,8 @@ const Cosmos = (() => {
     let geo = null;          // 当前圆图几何
     let dial = null;         // 起卦时的刻度盘状态
     let resizeTimer = null, anchorRaf = 0;
+    let lastW = 0, lastH = 0;
+    const isMobileLike = () => Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || window.innerWidth <= 768;
     const tweens = new Map();
 
     // ---------- 单个卦：it.s 是落定后的值（也就是行内样式），动画期间由 tweens 里的记录给出当前值 ----------
@@ -168,8 +170,13 @@ const Cosmos = (() => {
     function circleGeo() {
         const vw = window.innerWidth, vh = window.innerHeight;
         const mobile = vw <= 768;
+        const shortLandscape = !mobile && vw < 1024 && vh < 520;
         const head = mobile ? 56 : 72;
-        const R = mobile ? Math.max(vw * 0.86, 280) : Math.min((vh - head) * 0.43, vw * 0.36, 440);
+        const R = mobile
+            ? Math.max(vw * 0.86, 280)
+            : shortLandscape
+                ? Math.max(Math.min(vw * 0.38, 440), 280)
+                : Math.min((vh - head) * 0.43, vw * 0.36, 440);
         let cx = vw / 2;
         let cy = head + (vh - head) * (mobile ? 0.47 : 0.5);
         // 以首页内容的中心为圆心（文档坐标），圆图随页面一起滚动，不会和文字错位
@@ -203,7 +210,7 @@ const Cosmos = (() => {
         return {
             cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: g.R, sc: g.sc,
             angle: g.angle, order: g.order,
-            inside: window.innerWidth <= 768,   // 手机上圆比屏幕大，标线和读数画在圆环里侧
+            inside: window.innerWidth <= 768 || (window.innerWidth < 1024 && window.innerHeight < 520),   // 手机及矮横屏圆比视口大，标线和读数画在圆环里侧
             key: `${(r.left + r.width / 2).toFixed(1)},${(r.top + r.height / 2).toFixed(1)},${g.R.toFixed(1)}`
         };
     }
@@ -354,8 +361,8 @@ const Cosmos = (() => {
     // 把卦环当前的旋转角折进每个卦自己的坐标，然后停转（视觉上不跳）
     function foldSpin() {
         if (!geo) return;
-        const s0 = unshift();
         const spin = currentSpin();
+        const s0 = unshift();
         const rad = spin * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
         items.forEach(it => {
             const q = cur(it), dx = q.x - geo.cx, dy = q.y - geo.cy;
@@ -402,11 +409,21 @@ const Cosmos = (() => {
                 ring.appendChild(el);
                 items.push({ v, el, s: { x: 0, y: 0, rot: 0, sc: 0, op: 0 }, out: false });
             }
+            lastW = window.innerWidth;
+            lastH = window.innerHeight;
             window.addEventListener('resize', () => {
+                const vw = window.innerWidth, vh = window.innerHeight;
+                if (isMobileLike() && vw === lastW) { lastH = vh; return; }
+                lastW = vw; lastH = vh;
                 if (state === 'dial' && !anchorRaf) anchorRaf = requestAnimationFrame(() => { anchorRaf = 0; reanchor(); });
                 clearTimeout(resizeTimer);
                 resizeTimer = setTimeout(() => this.relayout(), 120);
             });
+            const syncTabHidden = () => {
+                if (document.body && document.body.classList) document.body.classList.toggle('tab-hidden', !!document.hidden);
+            };
+            document.addEventListener('visibilitychange', syncTabHidden);
+            syncTabHidden();
         },
 
         // 首次进入：圆图自乾起，沿两侧向下依次亮起
@@ -430,7 +447,9 @@ const Cosmos = (() => {
         relayout() {
             if (!root) return;
             if (state === 'circle') {
-                geo = circleGeo();
+                const next = circleGeo();
+                if (geo && Math.abs(next.R - geo.R) < 0.5 && Math.abs(next.cx - geo.cx) < 0.5 && Math.abs(next.cy - geo.cy) < 0.5) return;
+                geo = next;
                 drawDeco(geo);
                 restartSpin();
                 applyShift();
@@ -445,8 +464,8 @@ const Cosmos = (() => {
             if (!a) return;
             let spin = 0, from = null;
             if (state === 'circle' && geo) {
-                unshift();
                 spin = currentSpin();
+                unshift();
                 from = { cx: geo.cx, cy: geo.cy };
             }
             endDial();
@@ -526,6 +545,7 @@ const Cosmos = (() => {
         toResult(v, target, opts = {}) {
             const it = items.find(x => x.v === v);
             if (!root || !it || !target) { this.hide(); if (opts.done) opts.done(); return; }
+            const r = target.getBoundingClientRect();
             if (state === 'circle') foldSpin();
             endDial();
             root.classList.remove('away', 'show-deco');
@@ -538,7 +558,6 @@ const Cosmos = (() => {
                 if (x === it) return;
                 tween(x, { sc: cur(x).sc * .5, op: 0 }, { dur: 420, delay: Math.random() * 180, ease: 'out' });
             });
-            const r = target.getBoundingClientRect();
             const to = { x: r.left + r.width / 2, y: r.top + r.height / 2, rot: 0, sc: r.width / B, op: 1 };
             const from = cur(it);
             // 走一段弧线，而不是直线
@@ -587,8 +606,9 @@ const Cosmos = (() => {
             const prev = state;
             const home = this._lifted;
             this._lifted = null;
+            const nextGeo = circleGeo();
             endDial();
-            geo = circleGeo();
+            geo = nextGeo;
             drawDeco(geo);
             restartSpin();
             state = 'circle';
@@ -634,6 +654,7 @@ const Cosmos = (() => {
             if (!root) return;
             unshift();
             endDial();
+            stopSpin();
             state = 'hidden';
             root.classList.add('away');
         }

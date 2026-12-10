@@ -74,18 +74,26 @@ class HexRitual {
         this.setStatus('六十四卦', '每定一爻，圆图上的卦减半');
         if (typeof Cosmos !== 'undefined') Cosmos.toDial();
         await sleep(this.quick ? 250 : 450);
+        if (this.dead) return;
         if (this.stage.classList) this.stage.classList.remove('pre');
         await sleep(this.quick ? 500 : 900);
+        if (this.dead) return;
     }
     async actCast() {
+        if (this.dead) return;
         if (this.derived) {
             const head = { time: '按此刻取数', number: '按所报的数取数' }[this.method] || '按生辰取数';
             this.setStatus(head, this.note);
             await sleep(this.quick ? 350 : 700);
-            for (let i = 0; i < 6; i++) await this.revealLine(i, false);
+            if (this.dead) return;
+            for (let i = 0; i < 6; i++) {
+                if (this.dead) return;
+                await this.revealLine(i, false);
+            }
             return;
         }
-        const wide = (window.innerWidth || 1000) > 768;
+        const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        const wide = (window.innerWidth || 1000) > 768 && !coarse;
         if (this.quick) this.setStatus('六爻连掷', wide ? '点击「掷钱」或按空格，六爻连续掷完' : '点击「掷钱」，六爻连续掷完');
         else this.setStatus('第一爻', wide ? '点击「掷钱」或按空格，自下而上掷六次' : '点击「掷钱」，自下而上掷六次');
         const btn = document.createElement('button');
@@ -99,6 +107,10 @@ class HexRitual {
             let busy = false;
             const onKey = (e) => {
                 if (e.key !== ' ' && e.key !== 'Enter') return;
+                if (document.body?.classList?.contains('dialog-open')) return;
+                if (['settingsPanel', 'historyPanel', 'confirmOverlay', 'shareImageContainer']
+                    .some(id => document.getElementById && document.getElementById(id)?.classList?.contains('show'))
+                    || (document.querySelector && document.querySelector('.detail-overlay.show'))) return;
                 const tag = (e.target && e.target.tagName) || '';
                 if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target !== btn && tag === 'BUTTON')) return;
                 e.preventDefault();
@@ -121,6 +133,7 @@ class HexRitual {
                 if (this.cast >= 6) {
                     btn.remove();
                     if (document.removeEventListener) document.removeEventListener('keydown', onKey);
+                    this._offKey = null;
                     resolve();
                 } else {
                     this.setStatus(`第${'一二三四五六'[this.cast]}爻`, '继续掷钱');
@@ -147,10 +160,12 @@ class HexRitual {
         const bei = LINE_TO_BEI[line];
         const coins = Array.from(this.coinsEl.querySelectorAll ? this.coinsEl.querySelectorAll('.coin') : []);
         const order = [0, 1, 2].sort(() => Math.random() - 0.5);
+        coins.forEach(c => {
+            c.classList.remove('toss-zi', 'toss-bei', 'landed');
+        });
+        if (coins[0]) void coins[0].offsetHeight;
         coins.forEach((c, k) => {
             const isBei = order.indexOf(k) < bei;
-            c.classList.remove('toss-zi', 'toss-bei', 'landed');
-            c.offsetHeight;
             c.style.setProperty('--dur', (this.quick ? 300 + Math.random() * 100 : 560 + Math.random() * 260) + 'ms');
             c.style.setProperty('--turns', String(this.quick ? 2 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 3)));
             c.classList.add(isBei ? 'toss-bei' : 'toss-zi');
@@ -198,8 +213,10 @@ class HexRitual {
             ? `${'一两三四五六'[this.change.changingYaos.length - 1]}爻动，之卦为${this.change.changeGua[0]}` : '没有动爻');
         this.chosenCard = { cosmosValue: this.value };
         await sleep(this.quick ? 700 : 1200);
+        if (this.dead) return;
         if (this.stage.classList) this.stage.classList.add('settling');
         await sleep(320);
+        if (this.dead) return;
         this._ended = true;
         if (this._coins3d) this._coins3d.destroy();
     }
@@ -209,6 +226,11 @@ class HexRitual {
 // 每次打开页面只出现一次，之后起卦只留首页退场的那一小段；出现时点一下或按 Esc 可以直接过去
 let _invocationShown = false;
 async function showInvocation() {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+        _invocationShown = true;
+        return;
+    }
     document.body.classList.add('casting');
     if (_invocationShown) {
         await sleep(420);

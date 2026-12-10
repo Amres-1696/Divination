@@ -16,6 +16,22 @@ function hookValue(el, onSet) {
 }
 const _reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
+// 这一年正月初一落在公历哪天（按年缓存，避免拖动年轮时每帧重复扫描）
+const _newYearDayCache = {};
+function newYearDay(y) {
+    if (Object.prototype.hasOwnProperty.call(_newYearDayCache, y)) return _newYearDayCache[y];
+    let res = '';
+    for (let d = new Date(y, 0, 15); d.getMonth() < 3; d.setDate(d.getDate() + 1)) {
+        const lu = solarToLunar(y, d.getMonth() + 1, d.getDate());
+        if (lu && lu.month === 1 && lu.day === 1 && !lu.isLeap) {
+            res = `${d.getMonth() + 1}月${d.getDate()}日`;
+            break;
+        }
+    }
+    _newYearDayCache[y] = res;
+    return res;
+}
+
 // ---------- 年：年轮 ----------
 // 竖向滚轮：一列年份上下滚，停在中间读数框里的就是出生年份。每一行写出年份和这一年的干支、生肖，
 // 中间一行最大最亮，越往上下越小越淡。拖动带惯性、松手吸附到整年；滚轮、点某一行、上下键也都能选。
@@ -42,22 +58,16 @@ function makeYearWheel(input, onChange) {
     const setRaw = hookValue(input, () => fromInput(true));
     // 直接在输入框里敲年份时，年轮跟着转过去（input 事件只在用户输入时触发，不会和 commit 互相触发）
     input.addEventListener('input', () => fromInput(true));
-    let pos = DEFAULT - MIN, has = false, anim = 0, drag = null, drawn = [];
+    let pos = DEFAULT - MIN, has = false, anim = 0, moveRaf = 0, drag = null, drawn = [];
+    let lastNoteKey = '', lastAriaKey = '';
     // 中间那一行的「· 羊」换成生肖线稿：只有一个图案元素，跟着中间行挪（每行都放一份太重）
     const zod = document.createElement('i');
     zod.className = 'yw-zod';
     zod.setAttribute('aria-hidden', 'true');
     let zodAt = -1;
 
-    // 这一年正月初一落在公历哪天
-    function newYearDay(y) {
-        for (let d = new Date(y, 0, 15); d.getMonth() < 3; d.setDate(d.getDate() + 1)) {
-            const lu = solarToLunar(y, d.getMonth() + 1, d.getDate());
-            if (lu && lu.month === 1 && lu.day === 1 && !lu.isLeap) return `${d.getMonth() + 1}月${d.getDate()}日`;
-        }
-        return '';
-    }
     const clamp = v => Math.min(MAX - MIN, Math.max(0, v));
+    const setMoving = on => list.classList.toggle('dragging', !!on);
     function draw() {
         const mid = win.clientHeight / 2;
         list.style.transform = `translate3d(0,${(mid - (pos * ROW + ROW / 2)).toFixed(1)}px,0)`;
@@ -81,15 +91,23 @@ function makeYearWheel(input, onChange) {
             zodAt = c;
         }
         root.classList.toggle('empty', !shown);
-        if (shown) {
-            const ny = newYearDay(y);
-            // 只说规则，不替人下结论：是不是春节前出生要看月日，生辰签上会写明
-            note.textContent = ny ? `${y}年春节在${ny}，春节前出生算${ganZhiYear(y - 1)}年` : '';
-        } else {
-            note.textContent = '上下滑动年轮，选出生年份';
+        const noteKey = shown ? String(y) : 'empty';
+        if (noteKey !== lastNoteKey) {
+            lastNoteKey = noteKey;
+            if (shown) {
+                const ny = newYearDay(y);
+                // 只说规则，不替人下结论：是不是春节前出生要看月日，生辰签上会写明
+                note.textContent = ny ? `${y}年春节在${ny}，春节前出生算${ganZhiYear(y - 1)}年` : '';
+            } else {
+                note.textContent = '上下滑动年轮，选出生年份';
+            }
         }
-        win.setAttribute('aria-valuenow', y);
-        win.setAttribute('aria-valuetext', has ? `${y}年，${ganZhiYear(y)}年，属${YEAR_ZODIAC[lunarYearBranch(y) - 1]}` : '未选择');
+        const ariaKey = `${has ? 1 : 0}|${y}`;
+        if (ariaKey !== lastAriaKey) {
+            lastAriaKey = ariaKey;
+            win.setAttribute('aria-valuenow', y);
+            win.setAttribute('aria-valuetext', has ? `${y}年，${ganZhiYear(y)}年，属${YEAR_ZODIAC[lunarYearBranch(y) - 1]}` : '未选择');
+        }
     }
     function commit(i) {
         has = true;
@@ -104,12 +122,18 @@ function makeYearWheel(input, onChange) {
         target = clamp(Math.round(target));
         const from = pos, t0 = performance.now();
         const dur = _reduceMotion() ? 0 : Math.min(800, 260 + Math.abs(target - from) * 12);
+        setMoving(true);
         const stepFn = now => {
             const t = dur ? Math.min(1, (now - t0) / dur) : 1;
             pos = from + (target - from) * (1 - Math.pow(1 - t, 3));
             draw();
-            if (t < 1) anim = requestAnimationFrame(stepFn);
-            else if (doCommit) commit(target);
+            if (t < 1) {
+                anim = requestAnimationFrame(stepFn);
+            } else {
+                anim = 0;
+                if (!drag) setMoving(false);
+                if (doCommit) commit(target);
+            }
         };
         anim = requestAnimationFrame(stepFn);
     }
@@ -135,30 +159,48 @@ function makeYearWheel(input, onChange) {
 
     // 上下拖动：松手带一点惯性再吸附到整年；轻点某一行就滚到那一年
     win.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (drag) return;
         cancelAnimationFrame(anim);
+        anim = 0;
         win.setPointerCapture(e.pointerId);
-        drag = { y: e.clientY, pos, lastY: e.clientY, lastT: performance.now(), v: 0, moved: false };
+        drag = { pointerId: e.pointerId, y: e.clientY, pos, lastY: e.clientY, lastT: performance.now(), v: 0, moved: false };
         root.classList.add('dragging');
+        setMoving(true);
     });
     win.addEventListener('pointermove', e => {
-        if (!drag) return;
+        if (!drag || e.pointerId !== drag.pointerId) return;
         const now = performance.now(), dy = e.clientY - drag.y;
         if (Math.abs(dy) > 3) drag.moved = true;
         pos = clamp(drag.pos - dy / ROW);
         drag.v = (e.clientY - drag.lastY) / Math.max(1, now - drag.lastT);
         drag.lastY = e.clientY; drag.lastT = now;
-        draw();
+        if (!moveRaf) {
+            moveRaf = requestAnimationFrame(() => { moveRaf = 0; draw(); });
+        }
     });
     const end = e => {
-        if (!drag) return;
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
         root.classList.remove('dragging');
+        if (performance.now() - drag.lastT > 80) drag.v = 0;
         const r = win.getBoundingClientRect();
         const target = drag.moved ? pos - drag.v * 220 / ROW : pos + (e.clientY - (r.top + r.height / 2)) / ROW;
         drag = null;
         animateTo(target, true);
     };
+    const cancel = e => {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+        cancelAnimationFrame(anim);
+        anim = 0;
+        root.classList.remove('dragging');
+        setMoving(false);
+        drag = null;
+        fromInput(true);
+    };
     win.addEventListener('pointerup', end);
-    win.addEventListener('pointercancel', end);
+    win.addEventListener('pointercancel', cancel);
     // 滚轮转年轮：鼠标停在年轮上时才接管，滚一格走一年
     win.addEventListener('wheel', e => {
         if (!e.deltaY) return;
@@ -228,7 +270,9 @@ function makeMoonBand(yearInput, monthSel, dayInput) {
     const setDayRaw = hookValue(dayInput, () => fromInputs(true));
     monthSel.addEventListener('input', () => fromInputs(true));
     dayInput.addEventListener('input', () => fromInputs(true));
-    let year = 0, days = [], groups = [], pos = 0, has = false, anim = 0, onIdx = -1, drag = null;
+    let year = 0, days = [], groups = [], pos = 0, has = false, anim = 0, moveRaf = 0, onIdx = -1, drag = null;
+    let lastReadKey = '';
+    const setMoving = on => tape.classList.toggle('dragging', !!on);
 
     function readYear() { const y = parseInt(yearInput.value, 10); return y >= 1900 && y <= 2100 ? y : 1990; }
     // 这一年的每一天：公历月日、星期、农历，以及在胶片上的位置
@@ -250,6 +294,7 @@ function makeMoonBand(yearInput, monthSel, dayInput) {
         tape.innerHTML = `<svg width="${width}" height="${H}" viewBox="0 0 ${width} ${H}" aria-hidden="true">${parts.join('')}</svg>`;
         groups = Array.from(tape.querySelectorAll('.bt-day'));
         onIdx = -1;
+        lastReadKey = '';
         win.setAttribute('aria-valuemin', 1);
         win.setAttribute('aria-valuemax', days.length);
     }
@@ -267,20 +312,24 @@ function makeMoonBand(yearInput, monthSel, dayInput) {
             if (groups[i]) groups[i].classList.add('on');
             onIdx = i;
         }
-        months.forEach(b => b.classList.toggle('on', Number(b.dataset.m) === x.m));
         const shown = has || !!drag;
-        if (shown) {
-            read.innerHTML = `${x.m}月${x.d}日<small>周${BAND_WEEK_CN[x.w]}</small>`;
-            lunarLine.textContent = x.lu ? `${formatLunar(x.lu)} · ${moonPhaseName(x.lu.day)}` : '早于1900年春节，查不到农历，按公历日期起卦';
-        } else {
-            read.textContent = '—';
-            lunarLine.textContent = '左右拖动月相带，让出生那天停在指针下';
-        }
         root.classList.toggle('empty', !shown);
-        win.setAttribute('aria-valuenow', i + 1);
-        win.setAttribute('aria-valuetext', has
-            ? `${x.m}月${x.d}日` + (x.lu ? `，农历${lunarMonthName(x.lu.month, x.lu.isLeap)}${lunarDayName(x.lu.day)}` : '')
-            : '未选择');
+        const readKey = `${shown ? 1 : 0}|${has ? 1 : 0}|${year}|${i}`;
+        if (readKey !== lastReadKey) {
+            lastReadKey = readKey;
+            months.forEach(b => b.classList.toggle('on', Number(b.dataset.m) === x.m));
+            if (shown) {
+                read.innerHTML = `${x.m}月${x.d}日<small>周${BAND_WEEK_CN[x.w]}</small>`;
+                lunarLine.textContent = x.lu ? `${formatLunar(x.lu)} · ${moonPhaseName(x.lu.day)}` : '早于1900年春节，查不到农历，按公历日期起卦';
+            } else {
+                read.textContent = '—';
+                lunarLine.textContent = '左右拖动月相带，让出生那天停在指针下';
+            }
+            win.setAttribute('aria-valuenow', i + 1);
+            win.setAttribute('aria-valuetext', has
+                ? `${x.m}月${x.d}日` + (x.lu ? `，农历${lunarMonthName(x.lu.month, x.lu.isLeap)}${lunarDayName(x.lu.day)}` : '')
+                : '未选择');
+        }
     }
     function commit(i) {
         const x = days[i];
@@ -288,6 +337,7 @@ function makeMoonBand(yearInput, monthSel, dayInput) {
         setMonthRaw(String(x.m));
         setDayRaw(String(x.d));
         draw();
+        monthSel.dispatchEvent(new Event('change', { bubbles: true }));
         dayInput.dispatchEvent(new Event('change', { bubbles: true }));
     }
     function animateTo(target, doCommit) {
@@ -296,12 +346,18 @@ function makeMoonBand(yearInput, monthSel, dayInput) {
         const from = pos, t0 = performance.now();
         // 跨得越远滑得越久，但不超过 0.9 秒
         const dur = _reduceMotion() ? 0 : Math.min(900, 280 + Math.abs(target - from) * 6);
+        setMoving(true);
         const stepFn = now => {
             const t = dur ? Math.min(1, (now - t0) / dur) : 1;
             pos = from + (target - from) * (1 - Math.pow(1 - t, 3));
             draw();
-            if (t < 1) anim = requestAnimationFrame(stepFn);
-            else if (doCommit) commit(target);
+            if (t < 1) {
+                anim = requestAnimationFrame(stepFn);
+            } else {
+                anim = 0;
+                if (!drag) setMoving(false);
+                if (doCommit) commit(target);
+            }
         };
         anim = requestAnimationFrame(stepFn);
     }
@@ -322,30 +378,48 @@ function makeMoonBand(yearInput, monthSel, dayInput) {
 
     // 拖动：松手后带一点惯性再吸附到整天；轻点某一天直接滑过去
     win.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (drag) return;
         cancelAnimationFrame(anim);
+        anim = 0;
         win.setPointerCapture(e.pointerId);
-        drag = { x: e.clientX, pos, lastX: e.clientX, lastT: performance.now(), v: 0, moved: false };
+        drag = { pointerId: e.pointerId, x: e.clientX, pos, lastX: e.clientX, lastT: performance.now(), v: 0, moved: false };
         root.classList.add('dragging');
+        setMoving(true);
     });
     win.addEventListener('pointermove', e => {
-        if (!drag) return;
+        if (!drag || e.pointerId !== drag.pointerId) return;
         const now = performance.now(), dx = e.clientX - drag.x;
         if (Math.abs(dx) > 3) drag.moved = true;
         pos = clamp(drag.pos - dx / STEP);
         drag.v = (e.clientX - drag.lastX) / Math.max(1, now - drag.lastT);
         drag.lastX = e.clientX; drag.lastT = now;
-        draw();
+        if (!moveRaf) {
+            moveRaf = requestAnimationFrame(() => { moveRaf = 0; draw(); });
+        }
     });
     const end = e => {
-        if (!drag) return;
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
         root.classList.remove('dragging');
+        if (performance.now() - drag.lastT > 80) drag.v = 0;
         const r = win.getBoundingClientRect();
         const target = drag.moved ? pos - drag.v * 260 / STEP : pos + (e.clientX - (r.left + r.width / 2)) / STEP;
         drag = null;
         animateTo(target, true);
     };
+    const cancel = e => {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+        cancelAnimationFrame(anim);
+        anim = 0;
+        root.classList.remove('dragging');
+        setMoving(false);
+        drag = null;
+        fromInputs(true);
+    };
     win.addEventListener('pointerup', end);
-    win.addEventListener('pointercancel', end);
+    win.addEventListener('pointercancel', cancel);
     // 只认横向滚动，竖向滚轮留给设置面板
     win.addEventListener('wheel', e => {
         const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
@@ -371,7 +445,18 @@ function makeMoonBand(yearInput, monthSel, dayInput) {
         animateTo(indexOf(Number(b.dataset.m), has ? x.d : 1), true);
     }));
     if (window.ResizeObserver) new ResizeObserver(draw).observe(win);
-    root._refresh = () => fromInputs(false);
+    root._refresh = () => {
+        const y = readYear();
+        const m = parseInt(monthSel.value, 10), d = parseInt(dayInput.value, 10);
+        if (m >= 1 && m <= 12 && d >= 1) {
+            const max = new Date(y, m, 0).getDate();
+            if (d > max) {
+                setDayRaw(String(max));
+                dayInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+        fromInputs(false);
+    };
     // 生辰这一组展开时，月相带跟着年轮一起从一个多月前滑过来，停在所选（或默认）的那一天
     root.spinIn = () => {
         if (_reduceMotion() || drag) return;
@@ -429,9 +514,10 @@ function makeHourDial(sel) {
     const hand = root.querySelector('.hd-hand');
     const selG = root.querySelector('.hd-sel');
     const read = root.querySelector('.dial-read');
+    const nameEls = Array.from(root.querySelectorAll('.hd-name'));
     const setRaw = hookValue(sel, () => fromSel());
     sel.addEventListener('input', () => fromSel());
-    let angle = 0, has = false;   // angle 是累计角度，避免从亥转到子时绕一大圈
+    let angle = 0, has = false, lastShownIdx = -1;   // angle 是累计角度，避免从亥转到子时绕一大圈
 
     function setHand(deg, smooth) {
         hand.style.transition = smooth && !_reduceMotion() ? 'transform .45s cubic-bezier(.3,1.4,.5,1)' : 'none';
@@ -440,9 +526,11 @@ function makeHourDial(sel) {
     // 指针落在子时格里 0 点刻度左边（23–24 点）就是晚子时
     function nearest(deg) { const i = ((Math.round(deg / 30) % 12) + 12) % 12; return i === 0 && deg > 180 ? 12 : i; }
     function show(i) {
+        if (lastShownIdx === i) return;
+        lastShownIdx = i;
         const z = i % 12, note = i === 12 ? '，算作第二天' : '';
         selG.style.transform = `rotate(${z * 30}deg)`;
-        root.querySelectorAll('.hd-name').forEach(t => t.classList.toggle('on', Number(t.dataset.i) === z));
+        nameEls.forEach(t => t.classList.toggle('on', Number(t.dataset.i) === z));
         read.innerHTML = `<b>${NAMES[z]}时</b><span>${RANGE[i]}点${note}</span>`;
         root.setAttribute('aria-valuenow', i);
         root.setAttribute('aria-valuetext', `${NAMES[z]}时，${RANGE[i]}点${note}`);
@@ -469,41 +557,64 @@ function makeHourDial(sel) {
         if (i >= 0 && i <= 12) { has = true; root.classList.remove('empty'); turnTo(i, root.isConnected); }
         else {
             has = false;
+            lastShownIdx = -1;
             root.classList.add('empty');
             selG.style.transform = 'rotate(0deg)';
             read.innerHTML = '<b>—</b><span>拖动指针</span>';
-            root.querySelectorAll('.hd-name').forEach(t => t.classList.remove('on'));
+            nameEls.forEach(t => t.classList.remove('on'));
         }
     }
-    function pointerDeg(e) {
-        const r = svg.getBoundingClientRect();
-        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    function pointerDeg(clientX, clientY, rect) {
+        const r = rect || svg.getBoundingClientRect();
+        const dx = clientX - (r.left + r.width / 2), dy = clientY - (r.top + r.height / 2);
         return (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
     }
-    let dragging = false;
-    svg.addEventListener('pointerdown', e => {
-        dragging = true;
-        svg.setPointerCapture(e.pointerId);
-        root.classList.add('dragging');
-        root.classList.remove('empty');
-        move(e);
-    });
-    function move(e) {
-        const deg = pointerDeg(e);
+    let drag = null, moveRaf = 0;
+    function move(clientX, clientY, rect) {
+        const deg = pointerDeg(clientX, clientY, rect);
         let d = ((deg - angle) % 360 + 540) % 360 - 180;
         angle += d;
         setHand(angle, false);
         show(nearest(deg));
     }
-    svg.addEventListener('pointermove', e => { if (dragging) move(e); });
+    svg.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (drag) return;
+        const rect = svg.getBoundingClientRect();
+        drag = { pointerId: e.pointerId, rect, x: e.clientX, y: e.clientY };
+        svg.setPointerCapture(e.pointerId);
+        root.classList.add('dragging');
+        root.classList.remove('empty');
+        move(e.clientX, e.clientY, rect);
+    });
+    svg.addEventListener('pointermove', e => {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        if (!moveRaf) {
+            moveRaf = requestAnimationFrame(() => {
+                moveRaf = 0;
+                if (drag) move(drag.x, drag.y, drag.rect);
+            });
+        }
+    });
     const end = e => {
-        if (!dragging) return;
-        dragging = false;
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+        const rect = drag.rect;
+        drag = null;
         root.classList.remove('dragging');
-        commit(nearest(pointerDeg(e)));
+        commit(nearest(pointerDeg(e.clientX, e.clientY, rect)));
+    };
+    const cancel = e => {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+        drag = null;
+        root.classList.remove('dragging');
+        fromSel();
     };
     svg.addEventListener('pointerup', end);
-    svg.addEventListener('pointercancel', end);
+    svg.addEventListener('pointercancel', cancel);
     root.addEventListener('keydown', e => {
         const cur = has ? parseInt(sel.value, 10) : -1;
         const map = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
@@ -512,7 +623,7 @@ function makeHourDial(sel) {
     });
     // 生辰这一组展开时，指针和选中的时辰格一起顺时针转一整圈回到原位
     root.spinIn = () => {
-        if (_reduceMotion() || dragging || !hand.animate) return;
+        if (_reduceMotion() || drag || !hand.animate) return;
         const sweep = { duration: 1000, easing: 'cubic-bezier(.25, .7, .3, 1)' };
         hand.animate([{ transform: `rotate(${angle - 360}deg)` }, { transform: `rotate(${angle}deg)` }], sweep);
         const selDeg = parseFloat((selG.style.transform.match(/-?[\d.]+/) || [0])[0]) || 0;
@@ -530,21 +641,24 @@ const HOUR_RANGE = ['0–1', '1–3', '3–5', '5–7', '7–9', '9–11', '11�
 function birthSlipData(y, m, d, h) {
     const okDate = y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate();
     const okHour = h >= 0 && h <= 12;
-    let lu = null, ny = '';
+    let lu = null, ny = '', used = null;
     if (okDate) {
         // 23 点后（晚子时）按次日算，和 birthNumbers 一致
-        const used = okHour && h === 12 ? new Date(y, m - 1, d + 1) : new Date(y, m - 1, d);
+        used = okHour && h === 12 ? new Date(y, m - 1, d + 1) : new Date(y, m - 1, d);
         lu = solarToLunar(used.getFullYear(), used.getMonth() + 1, used.getDate());
         if (lu && lu.year < used.getFullYear()) {
-            for (let t = new Date(used.getFullYear(), 0, 15); t.getMonth() < 3; t.setDate(t.getDate() + 1)) {
-                const x = solarToLunar(t.getFullYear(), t.getMonth() + 1, t.getDate());
-                if (x && x.month === 1 && x.day === 1 && !x.isLeap) { ny = `${t.getMonth() + 1}月${t.getDate()}日`; break; }
-            }
+            ny = newYearDay(used.getFullYear());
         }
     }
     const notes = [];
     if (ny) notes.push(`那年春节在${ny}，你生在春节前，算${ganZhiYear(lu.year)}年`);
-    if (okDate && okHour && h === 12) notes.push(`23点后出生算作第二天，农历日期按${lunarMonthName(lu ? lu.month : m, lu && lu.isLeap)}${lu ? lunarDayName(lu.day) : ''}算`);
+    if (okDate && okHour && h === 12) {
+        if (lu) {
+            notes.push(`23点后出生算作第二天，农历日期按${lunarMonthName(lu.month, lu.isLeap)}${lunarDayName(lu.day)}算`);
+        } else {
+            notes.push(`23点后出生算作第二天，按公历${used.getMonth() + 1}月${used.getDate()}日算`);
+        }
+    }
     if (okDate && !lu) notes.push('早于1900年春节，查不到农历，按公历日期起卦');
     return { okDate, okHour, lu, h, note: notes.join('；') };
 }
@@ -621,9 +735,14 @@ function makeProfileTabs(sel) {
     root.setAttribute('role', 'tablist');
     root.setAttribute('aria-label', 'AI 配置');
     const build = () => {
+        const hadFocus = root.contains(document.activeElement);
         root.innerHTML = Array.from(sel.options).map(o =>
             `<button type="button" role="tab" class="tab" data-value="${o.value}" aria-selected="${o.value === sel.value}">${escHtml(o.textContent)}</button>`
         ).join('');
+        if (hadFocus) {
+            const active = root.querySelector('.tab[aria-selected="true"]');
+            if (active && active.focus) active.focus();
+        }
     };
     const sync = () => root.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.value === sel.value)));
     hookValue(sel, sync);
@@ -675,6 +794,7 @@ function makeGridPick(sel, { cols, label, cell, wide, short }) {
     const close = (refocus) => {
         if (pop.hidden) return;
         pop.hidden = true;
+        pop.style.left = '';
         btn.setAttribute('aria-expanded', 'false');
         document.removeEventListener('pointerdown', outside, true);
         if (refocus) btn.focus();
@@ -683,10 +803,18 @@ function makeGridPick(sel, { cols, label, cell, wide, short }) {
     const open = () => {
         document.querySelectorAll('.pick-pop:not([hidden])').forEach(p => { if (p !== pop) p.closest('.pick')._close(false); });
         pop.hidden = false;
-        // 靠右的那个（时辰）在窄屏上可能伸出面板，伸出去就改成右对齐
+        // 靠右的那个（时辰）或窄屏手机上可能伸出面板，把横坐标精确夹在容器 [left + 8, right - 8] 内
         pop.classList.remove('end');
+        pop.style.left = '';
         const box = root.closest('.settings-content') || document.body;
-        if (pop.getBoundingClientRect().right > box.getBoundingClientRect().right - 8) pop.classList.add('end');
+        const br = box.getBoundingClientRect();
+        const pr = pop.getBoundingClientRect();
+        const minLeft = br.left + 8;
+        const maxRight = br.right - 8;
+        let shift = 0;
+        if (pr.right > maxRight) shift = maxRight - pr.right;
+        if (pr.left + shift < minLeft) shift = minLeft - pr.left;
+        if (shift) pop.style.left = Math.round(shift) + 'px';
         btn.setAttribute('aria-expanded', 'true');
         document.addEventListener('pointerdown', outside, true);
         (cells.find(c => c.dataset.value === sel.value) || cells[0]).focus();
@@ -738,11 +866,16 @@ function makeGridPick(sel, { cols, label, cell, wide, short }) {
     return root;
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+let _instrumentsInited = false;
+function initInstrumentsOnce() {
+    if (_instrumentsInited) return;
     const year = document.getElementById('baziYear');
     const month = document.getElementById('baziMonth');
     const day = document.getElementById('baziDay');
     const hour = document.getElementById('baziHour');
+    const prof = document.getElementById('aiProfileSelect');
+    if (!year && !prof) return;
+    _instrumentsInited = true;
     const slots = {
         year: document.getElementById('yearSlot'),
         cal: document.getElementById('calSlot'),
@@ -767,12 +900,19 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-    const prof = document.getElementById('aiProfileSelect');
     if (prof) {
         const tabs = makeProfileTabs(prof);
         prof.after(tabs);
         prof.classList.add('sr-native');
         prof.tabIndex = -1;
         prof.setAttribute('aria-hidden', 'true');
+    }
+}
+window._initInstrumentsOnce = initInstrumentsOnce;
+
+document.addEventListener('DOMContentLoaded', () => {
+    const panel = document.getElementById('settingsPanel');
+    if (panel && panel.classList && panel.classList.contains('show')) {
+        initInstrumentsOnce();
     }
 });

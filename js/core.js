@@ -102,31 +102,57 @@ function showToast(msg, type) {
     }, stay);
 }
 
+function syncDialogLock() {
+    const open = ['settingsPanel', 'historyPanel', 'confirmOverlay', 'shareImageContainer']
+        .some(id => document.getElementById && document.getElementById(id)?.classList?.contains('show'))
+        || Boolean(document.querySelector && document.querySelector('.detail-overlay.show'));
+    document.body?.classList?.toggle('dialog-open', open);
+    document.documentElement?.classList?.toggle('dialog-open', open);
+}
+
 // 确认框：yesLabel 写动作本身（「清空」「删除」），不写「确定」。
 // 打开时焦点落在「取消」上，Tab 只在两个按钮之间转；关掉后焦点回到原来的按钮
+let _activeConfirmCancel = null;
 function showConfirm(msg, yesLabel) {
+    if (_activeConfirmCancel) _activeConfirmCancel();
     return new Promise(resolve => {
         const overlay = document.getElementById('confirmOverlay');
         const msgEl = document.getElementById('confirmMsg');
         const yesBtn = document.getElementById('confirmYes');
         const noBtn = document.getElementById('confirmNo');
         const opener = document.activeElement;
+        let settled = false;
+        let focusTimer = null;
         msgEl.textContent = msg;
         yesBtn.textContent = yesLabel || '确定';
         overlay.classList.add('show');
-        setTimeout(() => noBtn.focus({ preventScroll: true }), 30);
-        function cleanup(result) {
+        syncDialogLock();
+        focusTimer = setTimeout(() => {
+            focusTimer = null;
+            if (!settled && noBtn && noBtn.focus) noBtn.focus({ preventScroll: true });
+        }, 30);
+        function done(result) {
+            if (settled) return;
+            settled = true;
+            if (_activeConfirmCancel === cancel) _activeConfirmCancel = null;
+            if (focusTimer !== null) {
+                clearTimeout(focusTimer);
+                focusTimer = null;
+            }
             overlay.classList.remove('show');
             yesBtn.removeEventListener('click', onYes);
             noBtn.removeEventListener('click', onNo);
             overlay.removeEventListener('click', onOverlay);
             overlay.removeEventListener('keydown', onKey);
-            if (opener && opener.focus && document.contains(opener)) opener.focus({ preventScroll: true });
+            syncDialogLock();
+            if (opener && opener.focus && document.contains && document.contains(opener)) opener.focus({ preventScroll: true });
             resolve(result);
         }
-        function onYes() { cleanup(true); }
-        function onNo() { cleanup(false); }
-        function onOverlay(e) { if (e.target === overlay) cleanup(false); }
+        function cancel() { done(false); }
+        _activeConfirmCancel = cancel;
+        function onYes() { done(true); }
+        function onNo() { done(false); }
+        function onOverlay(e) { if (e.target === overlay) done(false); }
         function onKey(e) {
             if (e.key !== 'Tab') return;
             e.preventDefault();

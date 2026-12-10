@@ -71,7 +71,7 @@ function renderDailyGua(now = new Date()) {
     const el = document.getElementById('dailyGua');
     if (!el) return;
     const gua = getDailyGua(now);
-    const motto = getDailyMotto(now);
+    const motto = DA_XIANG[gua[0]] || '';
     // 卦画居中，左边「今日一卦」和卦名，右边箴言；下面一行是黄历上的日干支和冲煞，赶上本命年再添一句
     el.innerHTML = `
 <span class="daily-side left"><span class="daily-eyebrow">今日一卦</span><span class="daily-name">${gua[0]}</span></span>
@@ -80,7 +80,10 @@ function renderDailyGua(now = new Date()) {
 ${dailyAlmanacHtml(now)}`;
     _dailyDateKey = dailyDateKey(now);
     // 详情与可见卡片共用快照，避免跨日/设置变化时点击到另一卦。
-    el.onclick = () => showGuaDetail(gua);
+    el.onclick = e => {
+        if (e && e.target && e.target.closest && e.target.closest('.term')) return;
+        showGuaDetail(gua, now);
+    };
 }
 
 // 黄历一行：今天是什么日（干支），冲哪个生肖（地支相差六位相冲：子午、丑未、寅申、卯酉、辰戌、巳亥）
@@ -108,7 +111,18 @@ function benmingZhi(now) {
 // 卦象详解 
 function showGuaDetail(gua, when) {
     const old = document.querySelector('.detail-overlay');
-    if (old) old.remove();
+    const opener = (old && old._opener) || document.activeElement;
+    if (old) {
+        old._replaced = true;
+        if (old._flyer) {
+            old._flyer.remove();
+            old._flyer = null;
+        }
+        const oldSrc = document.querySelector('#dailyGua .daily-symbol') || document.querySelector('#dailyGua .dg-glyph');
+        if (oldSrc) oldSrc.style.visibility = '';
+        old.remove();
+        if (typeof syncDialogLock === 'function') syncDialogLock();
+    }
 
     const d = when || new Date();
     const bin = guaBinary(gua);
@@ -134,6 +148,7 @@ function showGuaDetail(gua, when) {
 
     const overlay = document.createElement('div');
     overlay.className = 'detail-overlay';
+    overlay._opener = opener;
     overlay.innerHTML = `
 <div class="detail-box gua-sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
     <button class="detail-close btn-close" id="detailCloseBtn" aria-label="关闭"></button>
@@ -153,9 +168,39 @@ function showGuaDetail(gua, when) {
     </dl>
 </div>`;
     overlay.addEventListener('click', e => { if (e.target === overlay) closeGuaDetail(overlay); });
+    overlay.addEventListener('keydown', e => {
+        if (e.key !== 'Tab') return;
+        const box = overlay.querySelector('.detail-box');
+        if (!box || !box.querySelectorAll) return;
+        const focusables = Array.from(box.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )).filter(el => !el.hidden && (el.offsetParent !== null || (el.getClientRects && el.getClientRects().length)));
+        if (!focusables.length) {
+            e.preventDefault();
+            return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const inside = box.contains ? box.contains(document.activeElement) : true;
+        if (e.shiftKey) {
+            if (document.activeElement === first || !inside) {
+                e.preventDefault();
+                last.focus({ preventScroll: true });
+            }
+        } else {
+            if (document.activeElement === last || !inside) {
+                e.preventDefault();
+                first.focus({ preventScroll: true });
+            }
+        }
+    });
     document.body.appendChild(overlay);
     overlay.querySelector('#detailCloseBtn').addEventListener('click', () => closeGuaDetail(overlay));
-    requestAnimationFrame(() => overlay.classList.add('show'));
+    requestAnimationFrame(() => {
+        if (overlay._closing || overlay._replaced) return;
+        overlay.classList.add('show');
+        if (typeof syncDialogLock === 'function') syncDialogLock();
+    });
     guaSheetFlight(overlay, true);
     const closeBtn = overlay.querySelector('#detailCloseBtn');
     if (closeBtn && closeBtn.focus) closeBtn.focus({ preventScroll: true });
@@ -168,21 +213,44 @@ function closeGuaDetail(overlay) {
     // 卦画飞回首页要 0.52 秒；它在遮罩外面单独一层，遮罩可以先淡出
     const flying = guaSheetFlight(overlay, false);
     const fadeAt = flying ? 200 : 0;
-    setTimeout(() => overlay.classList.remove('show'), fadeAt);
-    setTimeout(() => overlay.remove(), fadeAt + 340);
+    setTimeout(() => {
+        if (overlay._replaced) return;
+        overlay.classList.remove('show');
+        if (typeof syncDialogLock === 'function') syncDialogLock();
+        const opener = overlay._opener;
+        if (opener && opener.focus && (!document.contains || document.contains(opener))) {
+            opener.focus({ preventScroll: true });
+        }
+    }, fadeAt);
+    setTimeout(() => {
+        if (overlay._replaced) return;
+        overlay.remove();
+        if (typeof syncDialogLock === 'function') syncDialogLock();
+    }, fadeAt + 340);
 }
 
 // 首页那枚小卦画飞起、放大，落到详情页卦画的位置变成大卦画；详情页同时从模糊中清晰浮现。
 // 关闭时大卦画飞回首页原位，详情页淡去（不用模糊：整框模糊在手机上太吃显卡）。飞行的是一份克隆，真卦画在落地前先藏起来
 function guaSheetFlight(overlay, open) {
+    if (overlay._flyer) {
+        overlay._flyer.remove();
+        overlay._flyer = null;
+    }
     const sheet = overlay.querySelector('.gua-sheet');
     const glyph = sheet && sheet.querySelector('.gs-glyph');
     const src = document.querySelector('#dailyGua .daily-symbol');
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!glyph || !src || typeof sheet.animate !== 'function' || reduce) return false;
+    if (!glyph || !src || typeof sheet.animate !== 'function' || reduce) {
+        if (glyph) glyph.style.visibility = '';
+        if (src) src.style.visibility = '';
+        return false;
+    }
     const s = src.getBoundingClientRect();
-    if (!s.width) return false;
-    if (overlay._flyer) overlay._flyer.remove();
+    if (!s.width) {
+        glyph.style.visibility = '';
+        src.style.visibility = '';
+        return false;
+    }
     sheet.getAnimations().forEach(a => a.cancel());
     // 详情框自带的上移缩放入场（CSS 过渡）会让落点偏下约 18px，卦画落地后整框再往上滑一下。
     // 连过渡一起关掉、立即生效后再量落点，入场交给这里的动画接管
@@ -191,6 +259,11 @@ function guaSheetFlight(overlay, open) {
     sheet.offsetWidth;
     overlay.classList.add('gs-flown');
     const g = glyph.getBoundingClientRect();
+    if (!g.width) {
+        glyph.style.visibility = '';
+        src.style.visibility = '';
+        return false;
+    }
     const flyer = document.createElement('div');
     flyer.className = 'gs-glyph gs-flyer';
     flyer.innerHTML = glyph.innerHTML;

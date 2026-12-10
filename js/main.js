@@ -6,7 +6,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!document.hidden) refreshDailyGuaIfNeeded();
     });
 
-    loadHistory();
+    if (typeof refreshHistoryBadge === 'function') refreshHistoryBadge();
+    else loadHistory();
     renderDailyGua();
     restoreSettingsUI();
     // 别人分享的链接（?y=…）：直接打开那一卦
@@ -14,17 +15,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const sc = document.getElementById('shareImageContainer');
     if (sc) sc.addEventListener('click', e => { if (e.target === sc) closeShare(); });
 
-    document.getElementById('settingsGear').addEventListener('click', toggleSettings);
-    document.getElementById('settingsOverlay').addEventListener('click', toggleSettings);
-    document.getElementById('settingsCloseBtn').addEventListener('click', toggleSettings);
+    document.getElementById('settingsGear').addEventListener('click', () => toggleSettings());
+    document.getElementById('settingsOverlay').addEventListener('click', () => toggleSettings(false));
+    document.getElementById('settingsCloseBtn').addEventListener('click', () => toggleSettings(false));
     document.getElementById('divineBtn').addEventListener('click', divine);
-    document.getElementById('historyBtn').addEventListener('click', toggleHistory);
-    document.getElementById('historyOverlay').addEventListener('click', toggleHistory);
-    document.getElementById('historyCloseBtn').addEventListener('click', toggleHistory);
+    document.getElementById('historyBtn').addEventListener('click', () => toggleHistory());
+    document.getElementById('historyOverlay').addEventListener('click', () => toggleHistory(false));
+    document.getElementById('historyCloseBtn').addEventListener('click', () => toggleHistory(false));
     document.getElementById('clearHistoryBtn').addEventListener('click', clearHistory);
     document.getElementById('saveBaziBtn').addEventListener('click', saveBazi);
     // 年、月日、时辰任一改动后，刷新保存按钮是「已保存」还是「保存改动」
-    document.getElementById('baziSettings').addEventListener('change', updateBaziSaveState);
+    const baziSettingsEl = document.getElementById('baziSettings');
+    if (baziSettingsEl) {
+        baziSettingsEl.addEventListener('change', updateBaziSaveState);
+        baziSettingsEl.addEventListener('input', updateBaziSaveState);
+    }
     document.getElementById('closeShareBtn').addEventListener('click', closeShare);
     document.getElementById('settingMethod').addEventListener('change', function() {
         if (!saveSetting('method', this.value)) {
@@ -138,12 +143,13 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }, { passive: true });
         bttBtn.addEventListener('click', () => {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
         });
     }
 
     // 同步时辰与跨日启示；后台恢复时另做即时检查。
     setInterval(() => {
-        refreshDailyGuaIfNeeded();
+        if (!document.hidden) refreshDailyGuaIfNeeded();
     }, 60 * 1000);
 });
