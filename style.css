@@ -2185,6 +2185,7 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
     scrollbar-width: none;
   }
   body.view-result .site::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  body.view-result.dialog-open .site { touch-action: none; }
   body.view-result .result-header { top: calc(var(--head-h) + 24px); }
 }
 
