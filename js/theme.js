@@ -6,6 +6,9 @@ function setPageView(view) {
     document.body.classList.toggle('view-home', view === 'home');
     document.body.classList.toggle('view-result', view === 'result');
     document.body.classList.toggle('view-ritual', view === 'ritual');
+    if (document.documentElement && document.documentElement.classList) {
+        document.documentElement.classList.toggle('view-result', view === 'result');
+    }
     const home = document.getElementById('homeView');
     if (home) home.hidden = view !== 'home';
 }
@@ -51,7 +54,8 @@ async function returnToInquiry(opts) {
             page.classList.add('leaving');
             await sleep(lifted ? 340 : 180);
         }
-        window.scrollTo({ top: 0 });
+        if (typeof resetPageScroll === 'function') resetPageScroll();
+        else if (window.scrollTo) window.scrollTo({ top: 0 });
         resultArea.innerHTML = '';
         setPageView('home');
         if (typeof Cosmos !== 'undefined') Cosmos.toCircle();
@@ -612,12 +616,17 @@ function initFrameScroll() {
     if (!track) return;
     const thumb = track.querySelector('i');
     const doc = document.documentElement;
+    const site = document.querySelector('.site');
+    const container = site && site.querySelector('.container');
     let raf = 0, drag = null, dragRaf = 0, dragY = 0;
     let cached = null, lastH = -1;
     const measure = () => {
-        const vh = window.innerHeight, sh = doc.scrollHeight, th = track.clientHeight;
+        const scroller = typeof getPageScroller === 'function' ? getPageScroller() : null;
+        const vh = scroller ? scroller.clientHeight : window.innerHeight;
+        const sh = scroller ? scroller.scrollHeight : doc.scrollHeight;
+        const th = track.clientHeight;
         const h = Math.max(36, th * vh / Math.max(1, sh));
-        cached = { vh, sh, th, h, max: Math.max(0, th - h), range: Math.max(0, sh - vh) };
+        cached = { scroller, vh, sh, th, h, max: Math.max(0, th - h), range: Math.max(0, sh - vh) };
         return cached;
     };
     const update = () => {
@@ -630,13 +639,19 @@ function initFrameScroll() {
             lastH = hPx;
             thumb.style.height = hPx + 'px';
         }
-        thumb.style.transform = `translateY(${(m.max * Math.min(1, window.scrollY / m.range)).toFixed(1)}px)`;
+        const scrollY = m.scroller ? m.scroller.scrollTop : window.scrollY;
+        thumb.style.transform = `translateY(${(m.max * Math.min(1, scrollY / m.range)).toFixed(1)}px)`;
     };
     const req = () => { if (!raf) raf = requestAnimationFrame(update); };
     const remeasure = () => { cached = null; req(); };
     window.addEventListener('scroll', req, { passive: true });
+    if (site) site.addEventListener('scroll', req, { passive: true });
     window.addEventListener('resize', remeasure);
-    if (window.ResizeObserver) new ResizeObserver(remeasure).observe(document.body);
+    if (window.ResizeObserver) {
+        const ro = new ResizeObserver(remeasure);
+        ro.observe(document.body);
+        if (container) ro.observe(container);
+    }
     new MutationObserver(remeasure).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
     const isCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -648,7 +663,8 @@ function initFrameScroll() {
             e.stopPropagation();
             thumb.setPointerCapture(e.pointerId);
             const m = measure();
-            drag = { y: e.clientY, s: window.scrollY, ratio: m.range / Math.max(1, m.max) };
+            const s = m.scroller ? m.scroller.scrollTop : window.scrollY;
+            drag = { y: e.clientY, s, ratio: m.range / Math.max(1, m.max) };
             track.classList.add('drag');
         });
         thumb.addEventListener('pointermove', e => {
@@ -658,7 +674,9 @@ function initFrameScroll() {
                 dragRaf = requestAnimationFrame(() => {
                     dragRaf = 0;
                     if (!drag) return;
-                    window.scrollTo(0, drag.s + (dragY - drag.y) * drag.ratio);
+                    const top = drag.s + (dragY - drag.y) * drag.ratio;
+                    if (typeof scrollPageTo === 'function') scrollPageTo(top, false);
+                    else window.scrollTo(0, top);
                 });
             }
         });
@@ -675,7 +693,8 @@ function initFrameScroll() {
             const r = track.getBoundingClientRect(), m = cached || measure();
             const frac = Math.min(1, Math.max(0, (e.clientY - r.top - m.h / 2) / Math.max(1, m.max)));
             const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            window.scrollTo({ top: frac * m.range, behavior: reduce ? 'auto' : 'smooth' });
+            if (typeof scrollPageTo === 'function') scrollPageTo(frac * m.range, !reduce);
+            else window.scrollTo({ top: frac * m.range, behavior: reduce ? 'auto' : 'smooth' });
         });
     }
     update();

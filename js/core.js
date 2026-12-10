@@ -110,6 +110,43 @@ function syncDialogLock() {
     document.documentElement?.classList?.toggle('dialog-open', open);
 }
 
+// 手机结果页把滚动收进 .site（严格裁在图框内），桌面仍用窗口滚动；统一读写滚动位置
+function getPageScroller() {
+    if (typeof document === 'undefined' || !document.querySelector || !document.body) return null;
+    if (!document.body.classList || !document.body.classList.contains('view-result')) return null;
+    const site = document.querySelector('.site');
+    if (!site || typeof getComputedStyle !== 'function') return null;
+    const oy = getComputedStyle(site).overflowY;
+    return (oy === 'auto' || oy === 'scroll') ? site : null;
+}
+
+function getPageScrollY() {
+    const el = getPageScroller();
+    return el ? el.scrollTop : ((typeof window !== 'undefined' && window.scrollY) || 0);
+}
+
+function scrollPageTo(top, smooth) {
+    const el = getPageScroller();
+    const behavior = smooth ? 'smooth' : 'auto';
+    if (el) {
+        if (typeof el.scrollTo === 'function') el.scrollTo({ top, behavior });
+        else el.scrollTop = top;
+    } else if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        window.scrollTo({ top, behavior });
+    }
+}
+
+function resetPageScroll() {
+    const site = typeof document !== 'undefined' && document.querySelector ? document.querySelector('.site') : null;
+    if (site) site.scrollTop = 0;
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top: 0 });
+    if (typeof document !== 'undefined') {
+        if (document.body && document.body.classList) document.body.classList.remove('scrolled');
+        const btt = document.getElementById && document.getElementById('backToTop');
+        if (btt && btt.classList) btt.classList.remove('visible');
+    }
+}
+
 // 确认框：yesLabel 写动作本身（「清空」「删除」），不写「确定」。
 // 打开时焦点落在「取消」上，Tab 只在两个按钮之间转；关掉后焦点回到原来的按钮
 let _activeConfirmCancel = null;

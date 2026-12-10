@@ -967,3 +967,35 @@ test('aborting a coin ritual during actUnfold does not leak a global keydown lis
     const after = (f.documentEvents.get('keydown') || []).length;
     assert.equal(after, before);
 });
+
+test('page scroll helpers target .site when mobile view-result scrolls internally and fall back to window otherwise', () => {
+    const f = fixture();
+    const site = {
+        scrollTop: 120,
+        scrollTo(opts) { this.scrollTop = typeof opts === 'number' ? opts : (opts && opts.top) || 0; },
+    };
+    const origQuery = f.context.document.querySelector;
+    f.context.document.querySelector = sel => sel === '.site' ? site : origQuery.call(f.context.document, sel);
+    f.context.window.scrollY = 45;
+    let winScrolledTo = null;
+    f.context.window.scrollTo = opts => { winScrolledTo = opts; f.context.window.scrollY = typeof opts === 'number' ? opts : (opts && opts.top) || 0; };
+    f.context.getComputedStyle = el => ({ overflowY: el === site ? 'auto' : 'visible' });
+
+    // Desktop / non-result view uses window scrolling
+    f.context.document.body.classList.remove('view-result');
+    assert.equal(f.run('getPageScroller()'), null);
+    assert.equal(f.run('getPageScrollY()'), 45);
+    f.run('scrollPageTo(10, true)');
+    assert.equal(winScrolledTo.top, 10);
+    assert.equal(winScrolledTo.behavior, 'smooth');
+
+    // Mobile view-result uses .site as inner scroll container
+    f.context.document.body.classList.add('view-result', 'scrolled');
+    assert.equal(f.run('getPageScroller()'), site);
+    assert.equal(f.run('getPageScrollY()'), 120);
+    f.run('scrollPageTo(240, false)');
+    assert.equal(site.scrollTop, 240);
+    f.run('resetPageScroll()');
+    assert.equal(site.scrollTop, 0);
+    assert.equal(f.context.document.body.classList.contains('scrolled'), false);
+});
