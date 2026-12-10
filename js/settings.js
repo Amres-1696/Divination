@@ -148,7 +148,8 @@ function renderMethodHint(settings) {
     const icon = { coin: coins, time: clock, number: rods }[method] || moon;
     const name = METHODS[method].name;
     // 行尾一个小字按钮去设置里换一种起法（五种起法放不下一行，首页不单独放切换控件）
-    const swap = '<button type="button" class="mh-switch">换一种</button>';
+    // 间隔点放在按钮外面，免得 Safari 把下划线也画到圆点下面
+    const swap = '<i class="mh-dot" aria-hidden="true">·</i><button type="button" class="mh-switch">换一种</button>';
     let html;
     if (!needsBirth(method)) html = `${icon}<b>${name}</b><span>${METHODS[method].brief || METHODS[method].lead}</span>${swap}`;
     else if (settings.bazi) html = `${icon}<b>${name}</b><button type="button" class="mh-edit" title="去设置里修改生辰">${baziSummary(settings.bazi)}</button>${swap}`;

@@ -46,9 +46,8 @@ const Coins3D = (() => {
             ensureScratch();
             const { RGBELoader } = await import(B + 'RGBELoader.js');
             const tl = new THREE.TextureLoader();
-            const aniso = isCoarse() ? 1 : 4;
             const tex = (name, srgb) => new Promise((res, rej) => tl.load(`${B}tex/${name}?v=${VER}`, t => {
-                t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; res(t);
+                t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; res(t);
             }, undefined, rej));
             const [env, ziC, ziR, ziN, beiC, beiR, beiN] = await Promise.all([
                 new RGBELoader().loadAsync(`${B}tex/env.hdr?v=${VER}`),
@@ -78,7 +77,7 @@ const Coins3D = (() => {
         hole.moveTo(-HOLE, -HOLE); hole.lineTo(-HOLE, HOLE); hole.lineTo(HOLE, HOLE); hole.lineTo(HOLE, -HOLE); hole.lineTo(-HOLE, -HOLE);
         shape.holes.push(hole);
         const bt = 0.00014;
-        const g = new THREE.ExtrudeGeometry(shape, { depth: T - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bt, bevelSegments: isCoarse() ? 1 : 2, curveSegments: 36 });
+        const g = new THREE.ExtrudeGeometry(shape, { depth: T - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bt, bevelSegments: 2, curveSegments: 64 });
         g.translate(0, 0, -(T - 2 * bt) / 2);
         const pos = g.attributes.position, uv = g.attributes.uv;
         for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / DIAM + 0.5, pos.getY(i) / DIAM + 0.5);
@@ -250,7 +249,7 @@ const Coins3D = (() => {
         canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
         let renderer;
         try {
-            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'low-power' });
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true });
         } catch (e) { return null; }
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         renderer.setPixelRatio(dpr);
@@ -258,7 +257,7 @@ const Coins3D = (() => {
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.NoToneMapping;             // 宣传片用 Blender 的 Standard，不压高光
         renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = mobile ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.shadowMap.autoUpdate = false;
         renderer.setClearColor(0x000000, 0);
         slot.classList.add('coins-3d');
@@ -280,11 +279,10 @@ const Coins3D = (() => {
         const sun = new THREE.DirectionalLight(0xffffff, 0);
         sun.position.set(Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)).multiplyScalar(0.5);
         sun.castShadow = true;
-        const shadowSize = mobile ? 256 : 512;
-        sun.shadow.mapSize.set(shadowSize, shadowSize);
+        sun.shadow.mapSize.set(1024, 1024);
         const half = viewH * W / H / 2 + 0.05;
         Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 0.01, far: 2 });
-        if (!mobile) sun.shadow.radius = 3;
+        sun.shadow.radius = 3;
         sun.shadow.bias = -0.0002;
         root.add(sun); root.add(sun.target);
         const floorMat = new THREE.ShadowMaterial({ opacity: 0.42 });
@@ -302,9 +300,10 @@ const Coins3D = (() => {
             const b = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
             b.position.z = 0.00005; b.visible = false; root.add(b); blobs.push(b);
         }
-        // 运动模糊：桌面端飞着时按快门 0.5 帧取 4 个时刻分别渲，再平均；移动端或不支持 HalfFloat FBO 时直接单遍渲染
-        const N = 4;
-        let useBlur = !mobile;
+        // 运动模糊：飞着时按快门 0.5 帧取多个时刻分别渲再平均（桌面 6 帧 / 移动 4 帧），阴影每帧只算一次，
+        // 既保留丝滑拖影和柔和阴影，又比原版 8 遍 + 8 次阴影大幅省电；不支持 HalfFloat FBO 时自动回退单遍
+        const N = mobile ? 4 : 6;
+        let useBlur = true;
         let rts = [], avg = null, quadGeo = null, quadScene = null, quadCam = null;
         function disposeBlur() {
             rts.forEach(r => r.dispose());

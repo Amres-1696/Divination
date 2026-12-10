@@ -36,12 +36,12 @@
   --blue: #17396E;
   --blue-deep: #102B55;
   --ink: #EEF2F7;
-  /* --ink-3 在最亮的底色和读纸上均有 ≥ 4.6:1，满足 WCAG AA */
-  --ink-2: #CFD9E8;
-  --ink-3: #BCCBE2;
+  /* --ink-3 在最亮的底色上也有约 4.4:1，小号标签仍看得清 */
+  --ink-2: #C5D1E2;
+  --ink-3: #A7B8D3;
   --rule: rgba(238, 242, 247, .26);
   --rule-soft: rgba(238, 242, 247, .12);
-  --zhu: #FFB08C;   /* 朱色只有两个意思：动爻与变（卦画、标注、之卦），以及报错和删除 */
+  --zhu: #FF8A5C;   /* 朱色只有两个意思：动爻与变（卦画、标注、之卦），以及报错和删除 */
   --dim: rgba(6, 16, 34, .58);
 
   --display: "ZCOOL XiaoWei", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
@@ -83,7 +83,7 @@ body {
   background: transparent;
 }
 /* 纸面：曝光不匀 + 纸纹。放在固定层上，滚动时不重绘 */
-body::before {
+body::before, .mat {
   content: "";
   position: fixed;
   inset: 0;
@@ -93,17 +93,17 @@ body::before {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .075 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
     radial-gradient(110% 85% at 50% 46%, #1F4A88 0%, var(--blue) 52%, #10294F 100%);
 }
-/* 图框外的一圈纸边：盖在内容上面，滚动的内容到图框线就被裁掉。
-   用实色边框代替第二层噪点 + clip-path 合成层，兼顾安全区且大幅降低移动端 GPU 开销 */
+/* 图框外的一圈纸边：和底纸一模一样，只是盖在内容上面，滚动的内容到图框线就被裁掉。
+   顶栏区域不盖，内容可以一直滚到图框顶边 */
 .mat {
-  position: fixed;
-  inset: 0;
   z-index: 2;
-  pointer-events: none;
-  background: none;
-  border-style: solid;
-  border-color: var(--blue-deep);
-  border-width: calc(var(--frame) + var(--sat)) calc(var(--frame) + var(--sar)) calc(var(--frame) + var(--sab)) calc(var(--frame) + var(--sal));
+  clip-path: polygon(evenodd,
+    0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    calc(var(--frame) + var(--sal)) calc(var(--frame) + var(--sat)),
+    calc(var(--frame) + var(--sal)) calc(100% - var(--frame) - var(--sab)),
+    calc(100% - var(--frame) - var(--sar)) calc(100% - var(--frame) - var(--sab)),
+    calc(100% - var(--frame) - var(--sar)) calc(var(--frame) + var(--sat)),
+    calc(var(--frame) + var(--sal)) calc(var(--frame) + var(--sat)));
 }
 html:has(> body.dialog-open), html.dialog-open, body.dialog-open { overflow: hidden; }
 h1, h2, h3, p, figure, dl, dd { margin: 0; }
@@ -257,8 +257,9 @@ html::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .frame-scroll:hover i { left: 5px; width: 5px; background: var(--ink); }
 }
 .frame-scroll.drag i { left: 5px; width: 5px; background: var(--ink); cursor: grabbing; }
+body.view-home .frame-scroll, body.view-ritual .frame-scroll { opacity: 0 !important; pointer-events: none; }
 @media (pointer: coarse) {
-  .frame-scroll { display: none; }
+  .frame-scroll { pointer-events: none; }
 }
 .crop { position: absolute; width: 9px; height: 9px; border: 0 solid var(--ink-3); }
 .crop.tl { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
@@ -556,7 +557,7 @@ body.casting .home-main > * {
   border-radius: 0;
   outline: none;
 }
-#question::placeholder { color: var(--ink-3); opacity: .9; letter-spacing: .08em; transition: opacity .25s ease; }
+#question::placeholder { color: var(--ink-3); opacity: .8; letter-spacing: .08em; transition: opacity .25s ease; }
 #question:focus::placeholder { opacity: .45; }
 /* 字数刻度平时不显示，离写满还剩 20 字时才出现 */
 .q-count { position: absolute; left: 0; top: calc(100% + 7px); font-size: var(--fs-1); color: var(--ink-3); letter-spacing: .05em; opacity: 0; transition: opacity .25s ease; }
@@ -582,8 +583,8 @@ body.casting .home-main > * {
 .mh-edit { color: var(--ink); }
 .mh-edit.need { text-decoration-color: var(--ink-2); }
 /* 行尾换一种起法：前面一个间隔点，字本身是不抢眼的下划线小字 */
-.mh-switch { display: inline-flex; align-items: center; gap: 10px; padding: 4px 0; white-space: nowrap; color: var(--ink-3); }
-.mh-switch::before { content: "·"; text-decoration: none; display: inline-block; color: var(--ink-3); }
+.mh-dot { font-style: normal; color: var(--ink-3); }
+.mh-switch { display: inline-flex; align-items: center; padding: 4px 0; white-space: nowrap; color: var(--ink-3); }
 .method-hint.swap { animation: hint-swap .45s var(--ease-out); }
 /* 报数起卦：问题框像一张牌那样绕横轴翻过去，背面是上卦、下卦两格。两面叠在同一个位置，翻的时候不占新地方。
    分两段翻：先把朝外的一面转到侧立（90°）并藏起来，另一面再从侧立转正。不靠 backface-visibility，
@@ -606,7 +607,7 @@ body.casting .home-main > * {
   -moz-appearance: textfield; appearance: textfield; transition: border-color var(--t-hover) ease, box-shadow var(--t-hover) ease;
 }
 .q-back input::-webkit-outer-spin-button, .q-back input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.q-back input::placeholder { font-size: var(--fs-3); color: var(--ink-3); opacity: .9; letter-spacing: .08em; }
+.q-back input::placeholder { font-size: var(--fs-3); color: var(--ink-3); opacity: .8; letter-spacing: .08em; }
 .q-back input:focus { border-color: var(--ink); box-shadow: 0 1px 0 var(--ink); }
 /* 背面右下角「改问题」占「怎么问 ?」的位置 */
 .q-return { cursor: pointer; }
@@ -1383,13 +1384,13 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
   appearance: none;
   -webkit-appearance: none;
   padding-right: 22px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23BCCBE2' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23A7B8D3' stroke-width='1.4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 4px center;
 }
 .settings-select option { background: var(--blue-deep); color: var(--ink); }
 .settings-input:focus, .settings-select:focus { border-color: var(--ink); }
-.settings-input::placeholder, .settings-textarea::placeholder { color: var(--ink-3); opacity: .85; }
+.settings-input::placeholder, .settings-textarea::placeholder { color: var(--ink-3); opacity: .7; }
 .settings-textarea {
   display: block;
   width: 100%;
@@ -1444,7 +1445,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
 #baziDay { width: 2.6em; }
 .birth-type select {
   appearance: none; -webkit-appearance: none; text-align: left; padding-right: 20px; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23BCCBE2' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23A7B8D3' stroke-width='1.4'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 4px center;
 }
 .birth-type select option { background: var(--blue-deep); color: var(--ink); }
@@ -1454,7 +1455,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
 .pick-btn {
   min-width: 3.6em; padding: 6px 22px 7px 2px; font-size: var(--fs-5); line-height: 1.5; text-align: left; color: var(--ink);
   background: transparent no-repeat right 4px center; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; outline: none; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23BCCBE2' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23A7B8D3' stroke-width='1.4'/%3E%3C/svg%3E");
   transition: border-color var(--t-hover) ease;
 }
 /* 宽度固定，按最长的那一项留够：换选项时这一行不会忽宽忽窄、把时辰挤到下一行 */
@@ -2013,6 +2014,11 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   #question { font-size: 19px; }
   .btn-divine { padding: 11px 26px; }
   .daily-gua { margin-top: 40px; }
+  .site-foot {
+    bottom: 0;
+    padding: 16px 8px 8px;
+    background: linear-gradient(to top, rgba(16, 41, 79, .92) 48%, rgba(16, 41, 79, 0) 100%);
+  }
   /* 起卦方式只留一行「◎ 铜钱起卦 · 改用生辰」：说明小字收起；生辰模式下已存的生辰换到第二行，两种模式第一行长得一样 */
   .method-hint > span { display: none; }
   .method-hint .mh-edit { order: 3; flex-basis: 100%; }
@@ -2043,7 +2049,7 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   .glyph-figure, .result-glyph { width: 116px; height: 116px; }
   .callouts { width: 110px; }
   .co::before { width: 14px; }
-  .hex-name { font-size: clamp(32px, 9.5vw, 46px); }
+  .hex-name { font-size: 46px; }
   .verdict-seal { width: 46px; height: 46px; }
   .verdict-seal span { font-size: 21px; }
   .block { margin-top: 38px; }
@@ -2052,7 +2058,6 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   .yao-item { grid-template-columns: 24px 2.8em minmax(0, 1fr); gap: 2px 12px; font-size: 16px; }
   .yao-mark { width: 24px; height: 5px; }
   .yao-type { grid-column: 3; }
-  .yao-plain { grid-column: 1 / -1; padding-left: 14px; }
 
   .history-panel {
     top: auto;
@@ -2061,41 +2066,32 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
     bottom: var(--frame);
     width: auto;
     height: calc(90svh - var(--frame));
-    box-shadow: 0 -10px 24px -8px rgba(0, 0, 0, .45);
     transform: translateY(calc(100% + var(--frame) + 40px));
   }
   .archive-body { display: block; overflow-y: auto; overscroll-behavior: contain; }
   .archive-map { overflow: visible; padding: 20px 18px 8px; border-right: 0; border-bottom: 1px solid var(--rule-soft); }
-  .am-frame { margin: 18px auto 0; max-width: 320px; }
+  .am-frame { margin-top: 18px; max-width: 320px; }
   .archive-list { overflow: visible; padding: 0 14px 28px 10px; }
   .tl-group ol::before { left: 51px; }
-  .tl-row { grid-template-columns: 44px 20px minmax(0, 1fr) auto; gap: 0 14px; }
+  .tl-row { grid-template-columns: 44px 24px minmax(0, 1fr) auto; gap: 0 14px; }
   .tl-row::before { left: 48px; }
-  .history-thumb { width: 20px; height: 20px; margin-left: 0; }
+  .history-thumb { width: 24px; height: 24px; margin-left: 0; }
   .tl-main { margin-left: 0; }
   .history-q { font-size: 15px; }
   #historyPanel.archive {
     height: auto;
     top: calc(var(--frame) + var(--sat));
     bottom: var(--frame);
-    box-shadow: 0 12px 28px -10px rgba(0, 0, 0, .48);
     transform: scale(.985);
   }
   .history-head { padding: 16px 14px 14px 18px; }
   .panel-title h3 { font-size: 22px; }
   .settings-content { padding: 4px 18px calc(24px + var(--sab)); }
   .history-del { opacity: 1; }
-  .detail-box {
-    padding: 26px 20px 22px;
-    box-shadow: inset 0 0 0 1px var(--rule), 0 14px 28px -12px rgba(0, 0, 0, .55);
-  }
-  .share-preview img {
-    box-shadow: 0 2px 0 rgba(255, 255, 255, .06), 0 12px 24px -8px rgba(0, 0, 0, .65), 0 0 0 1px rgba(238, 242, 247, .12);
-  }
-  .sp-base { box-shadow: 0 12px 24px -8px rgba(0, 0, 0, .65); }
+  .detail-box { padding: 26px 20px 22px; }
   .gua-sheet { padding: 26px 18px 22px; }
-  .gs-name-row { gap: 10px 14px; padding-right: 48px; }
-  .gs-name-row h2 { font-size: clamp(24px, 7.5vw, 34px); }
+  .gs-name-row { gap: 10px 14px; padding-right: 44px; }
+  .gs-name-row h2 { font-size: 34px; }
   /* 手机上爻辞放不进卦画旁的一行：卦画居中放在上面，爻辞在下面占满整行，一条条能折行，不再截成省略号 */
   .gs-figure { grid-template-columns: minmax(0, 1fr); gap: 20px 0; }
   .gs-glyph { width: 96px; height: 96px; justify-self: center; }
@@ -2106,39 +2102,25 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   .gs-text { overflow: visible; text-overflow: clip; }
 }
 
-/* ---------- 触屏与窄屏输入 / 点击热区 ---------- */
+/* ---------- 触屏防 iOS 输入框自动放大 ---------- */
 @media (max-width: 768px), (pointer: coarse) {
-  /* 避免 iOS Safari 聚焦小于 16px 的输入框时自动放大页面 */
   .settings-input, .settings-select, .settings-textarea, .link-url { font-size: 16px; }
-  /* 扩充次要按钮的可点热区，保持图纸观感不变 */
-  .btn-close { width: 44px; height: 44px; }
-  .back-to-top { width: 44px; height: 44px; }
-  .ml-opt { padding-right: 48px; min-height: 44px; }
-  .ml-help, .ml-help.term { width: 42px; height: 42px; line-height: 42px; }
-  .q-help, .q-help.term { padding: 10px 4px 10px 10px; top: calc(100% + 1px); }
-  .mh-edit, .mh-switch { padding: 8px 4px; }
-  .birth-type-note button { padding: 8px 4px; margin: -8px -4px; }
-  .btn-profile { padding: 9px 4px; min-height: 40px; }
-  .btn-clear { padding: 10px 4px; min-height: 44px; }
-  .undo-btn { padding: 10px 4px; min-height: 44px; }
-  .link-act { padding: 10px 4px; min-height: 42px; }
-  .ritual-skip { padding: 10px 12px; min-height: 44px; }
-  .back-link { padding: 10px 4px; min-height: 44px; }
-  .seg-opt { padding: 9px 14px; min-height: 40px; }
 }
 
-/* ---------- 极窄屏（≤ 420px / ≤ 380px） ---------- */
+/* ---------- 极窄屏（≤ 420px / ≤ 380px / ≤ 360px） ---------- */
 @media (max-width: 420px) {
   .q-carry:not(.landing) { padding-right: 52px; }
   .q-carry b:not(.wrap) { max-width: calc(100vw - 214px); }
   .band-months { grid-template-columns: repeat(6, 1fr); row-gap: 4px; }
-  .band-months button { padding: 8px 0 9px; font-size: 13px; letter-spacing: 0; min-height: 38px; }
+  .band-months button { padding: 6px 0 7px; font-size: 12px; letter-spacing: 0; }
   .gua-sheet .title-block.gs-tb { grid-template-columns: 1fr 1fr; }
   .gua-sheet .gs-tb > div:nth-child(2) { border-right: 0; }
   .gua-sheet .gs-tb > div:last-child { grid-column: 1 / -1; border-right: 0; border-top: 1px solid var(--rule-soft); }
 }
 
 @media (max-width: 380px) {
+  .hex-name { font-size: clamp(32px, 10vw, 42px); }
+  .gs-name-row h2 { font-size: clamp(24px, 8vw, 32px); }
   .q-back { gap: 16px; }
   .q-back label { gap: 6px; }
   .q-back input { width: 3.8em; font-size: 19px; }
