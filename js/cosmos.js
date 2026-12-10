@@ -413,7 +413,9 @@ const Cosmos = (() => {
             lastH = window.innerHeight;
             window.addEventListener('resize', () => {
                 const vw = window.innerWidth, vh = window.innerHeight;
-                if (isMobileLike() && vw === lastW) { lastH = vh; return; }
+                const ae = document.activeElement;
+                const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
+                if (isMobileLike() && vw === lastW && typing) { lastH = vh; return; }
                 lastW = vw; lastH = vh;
                 if (state === 'dial' && !anchorRaf) anchorRaf = requestAnimationFrame(() => { anchorRaf = 0; reanchor(); });
                 clearTimeout(resizeTimer);

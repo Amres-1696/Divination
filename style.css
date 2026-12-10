@@ -60,10 +60,6 @@
   --frame: 18px;
   --gutter: clamp(20px, 4vw, 56px);
   --head-h: 72px;
-  --sat: env(safe-area-inset-top, 0px);
-  --sar: env(safe-area-inset-right, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
-  --sal: env(safe-area-inset-left, 0px);
   color-scheme: dark;
 }
 
@@ -99,11 +95,9 @@ body::before, .mat {
   z-index: 2;
   clip-path: polygon(evenodd,
     0 0, 100% 0, 100% 100%, 0 100%, 0 0,
-    calc(var(--frame) + var(--sal)) calc(var(--frame) + var(--sat)),
-    calc(var(--frame) + var(--sal)) calc(100% - var(--frame) - var(--sab)),
-    calc(100% - var(--frame) - var(--sar)) calc(100% - var(--frame) - var(--sab)),
-    calc(100% - var(--frame) - var(--sar)) calc(var(--frame) + var(--sat)),
-    calc(var(--frame) + var(--sal)) calc(var(--frame) + var(--sat)));
+    var(--frame) var(--frame), var(--frame) calc(100% - var(--frame)),
+    calc(100% - var(--frame)) calc(100% - var(--frame)), calc(100% - var(--frame)) var(--frame),
+    var(--frame) var(--frame));
 }
 html:has(> body.dialog-open), html.dialog-open, body.dialog-open { overflow: hidden; }
 h1, h2, h3, p, figure, dl, dd { margin: 0; }
@@ -114,17 +108,7 @@ a, label, [role="button"], .term { -webkit-tap-highlight-color: transparent; }
 ::selection { background: var(--ink); color: var(--blue-deep); }
 a { color: inherit; }
 
-.site {
-  position: relative;
-  z-index: 1;
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  padding-top: calc(var(--frame) + var(--sat) + var(--head-h));
-  padding-left: var(--sal);
-  padding-right: var(--sar);
-}
+.site { position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding-top: calc(var(--frame) + var(--head-h)); }
 .container { flex: 1; width: 100%; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
@@ -209,10 +193,7 @@ html::-webkit-scrollbar { display: none; width: 0; height: 0; }
 /* ---------- 图框：天干横分、地支纵分 ---------- */
 .frame {
   position: fixed;
-  top: calc(var(--frame) + var(--sat));
-  right: calc(var(--frame) + var(--sar));
-  bottom: calc(var(--frame) + var(--sab));
-  left: calc(var(--frame) + var(--sal));
+  inset: var(--frame);
   z-index: 3;
   pointer-events: none;
   border: 1px solid var(--rule);
@@ -358,9 +339,9 @@ body.tab-hidden .cosmos-ring, body.tab-hidden .cosmos-deco { animation-play-stat
 /* 顶栏固定在图框顶部，没有底色和遮罩，内容从它下面滚过去 */
 .masthead {
   position: fixed;
-  top: calc(var(--frame) + var(--sat));
-  left: calc(var(--frame) + var(--sal));
-  right: calc(var(--frame) + var(--sar));
+  top: var(--frame);
+  left: var(--frame);
+  right: var(--frame);
   z-index: 4;
   height: var(--head-h);
   padding: 0 var(--gutter);
@@ -372,9 +353,9 @@ body.tab-hidden .cosmos-ring, body.tab-hidden .cosmos-deco { animation-play-stat
   content: "";
   position: absolute;
   z-index: -1;
-  left: calc(-1 * (var(--frame) + var(--sal)));
-  right: calc(-1 * (var(--frame) + var(--sar)));
-  top: calc(-1 * (var(--frame) + var(--sat)));
+  left: calc(-1 * var(--frame));
+  right: calc(-1 * var(--frame));
+  top: calc(-1 * var(--frame));
   bottom: -18px;
   background: linear-gradient(to bottom, var(--blue) 0, var(--blue) calc(100% - 18px), rgba(23, 57, 110, 0));
   opacity: 0;
@@ -494,8 +475,8 @@ body.intro .masthead-nav sup { animation: seal-stamp .45s cubic-bezier(.3, 1.5, 
 html:has(> body.view-home), body.view-home { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body.view-home .site { min-height: 0; height: 100svh; }
 .home-view {
-  height: calc(100svh - var(--head-h) - var(--frame) * 2 - var(--sat));
-  padding: 0 var(--gutter) calc(3vh + var(--sab));
+  height: calc(100svh - var(--head-h) - var(--frame) * 2);
+  padding: 0 var(--gutter) 3vh;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -503,7 +484,7 @@ body.view-home .site { min-height: 0; height: 100svh; }
 }
 .home-main { width: min(400px, 100%); text-align: center; }
 /* 备案号贴着图框底边，不占首页那一屏的版面 */
-.site-foot { position: absolute; left: 0; right: 0; bottom: calc(10px + var(--sab)); text-align: center; font-size: var(--fs-1); line-height: 1.4; }
+.site-foot { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: var(--fs-1); line-height: 1.4; }
 .site-foot a { color: var(--ink-3); text-decoration: none; white-space: nowrap; transition: color var(--t-hover) ease; }
 .site-foot a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .site-foot-sep { margin: 0 .6em; color: var(--ink-3); opacity: .6; }
@@ -705,7 +686,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
   position: relative;
   flex: 1;
   min-height: 0;
-  height: calc(100svh - var(--head-h) - var(--frame) * 2 - var(--sat) - var(--sab));
+  height: calc(100svh - var(--head-h) - var(--frame) * 2);
   display: grid;
   place-items: center;
   padding: 0 var(--gutter);
@@ -1074,17 +1055,17 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
 .history-overlay.show { opacity: 1; pointer-events: auto; }
 .history-panel {
   position: fixed;
-  top: calc(var(--frame) + var(--sat));
-  right: calc(var(--frame) + var(--sar));
-  bottom: calc(var(--frame) + var(--sab));
+  top: var(--frame);
+  right: var(--frame);
+  bottom: var(--frame);
   z-index: 61;
-  width: min(480px, calc(100vw - var(--frame) * 2 - var(--sal) - var(--sar)));
+  width: min(480px, calc(100vw - var(--frame) * 2));
   display: flex;
   flex-direction: column;
   background: var(--blue-deep);
   border: 1px solid var(--rule);
   box-shadow: -30px 0 60px -30px rgba(0, 0, 0, .55);
-  transform: translateX(calc(100% + var(--frame) + var(--sar) + 40px));
+  transform: translateX(calc(100% + var(--frame) + 40px));
   visibility: hidden;
   transition: transform .6s var(--ease-out), visibility 0s linear .6s;
 }
@@ -1149,7 +1130,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
 /* ---------- 图册（牌册）：整页升起，左边方图总览，右边时间线 ---------- */
 /* 整页图册原地展开：不上下移动，只淡入并从略小放到原大 */
 #historyPanel.archive {
-  left: calc(var(--frame) + var(--sal));
+  left: var(--frame);
   width: auto;
   opacity: 0;
   transform: scale(.985);
@@ -1323,7 +1304,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
 .am-frame-empty { margin-top: 0; }
 .history-empty .history-empty-hint { margin-top: 4px; font-size: var(--fs-3); color: var(--ink-3); }
 .history-panel.show:not(.quiet) .history-empty { animation: fade-in .5s ease both; animation-delay: .15s; }
-.panel-foot { position: relative; flex: none; margin: 0 5px 5px; padding: 12px 23px calc(12px + var(--sab)); border-top: 1px solid var(--rule-soft); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.panel-foot { position: relative; flex: none; margin: 0 5px 5px; padding: 12px 23px; border-top: 1px solid var(--rule-soft); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 /* 删掉一条后底栏右边的「已删除 · 撤销」，几秒后自己淡出 */
 .undo-note { min-width: 0; font-size: var(--fs-2); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s; }
 .undo-note.on { opacity: 1; visibility: visible; transition: opacity .25s ease; }
@@ -1760,7 +1741,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));
+  padding: 16px;
   background: var(--dim);
   overscroll-behavior: contain;
   opacity: 0;
@@ -1785,7 +1766,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
   --card-h: min(74svh, 760px);
   width: auto;
   max-width: 100%;
-  max-height: calc(100svh - 32px - var(--sat) - var(--sab));
+  max-height: calc(100svh - 32px);
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -1870,7 +1851,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
 .share-actions.waiting { opacity: 0; visibility: hidden; transition: none; }
 .share-act.done { color: var(--ink); }
 .share-act.fail { color: var(--zhu); }
-.share-close { position: absolute; top: calc(var(--frame) + var(--sat) + 14px); right: calc(var(--frame) + var(--sar) + 14px); }
+.share-close { position: absolute; top: calc(var(--frame) + 14px); right: calc(var(--frame) + 14px); }
 /* 从结果页飞到相纸上的那份卦画，显影时淡去 */
 .share-flyer { position: fixed; z-index: 72; pointer-events: none; transform-origin: 0 0; will-change: transform; }
 
@@ -1882,7 +1863,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
   .confirm-yes:hover { background-color: rgba(255, 138, 92, .14); box-shadow: inset 0 0 0 1px var(--zhu); }
 }
 
-.detail-box { width: min(580px, 100%); max-height: calc(100svh - 32px - var(--sat) - var(--sab)); overflow-y: auto; overscroll-behavior: contain; padding: 30px 30px 26px; }
+.detail-box { width: min(580px, 100%); max-height: calc(100svh - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 30px 30px 26px; }
 .detail-close { position: absolute; top: 14px; right: 14px; }
 .detail-section { margin-top: 30px; }
 .detail-section h3 { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-family: var(--text); font-size: var(--fs-3); font-weight: 400; letter-spacing: .24em; color: var(--ink-2); }
@@ -1946,7 +1927,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
 .toast-container {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--frame) + var(--sab) + 22px);
+  bottom: calc(var(--frame) + 22px);
   z-index: 95;
   transform: translateX(-50%);
   display: grid;
@@ -1957,7 +1938,7 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
   pointer-events: none;
 }
 /* 分享弹层打开时按钮在屏幕底部，提示挪到顶上，不压住按钮 */
-body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(var(--frame) + var(--sat) + 22px); }
+body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(var(--frame) + 22px); }
 .toast {
   padding: 10px 18px 10px 20px;
   font-size: var(--fs-4);
@@ -1976,8 +1957,8 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
 
 .back-to-top {
   position: fixed;
-  right: calc(var(--frame) + var(--sar) + 18px);
-  bottom: calc(var(--frame) + var(--sab) + 18px);
+  right: calc(var(--frame) + 18px);
+  bottom: calc(var(--frame) + 18px);
   z-index: 40;
   width: 42px;
   height: 42px;
@@ -1993,6 +1974,13 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
 }
 .back-to-top.visible { opacity: 1; transform: none; pointer-events: auto; }
 .back-to-top svg { width: 20px; height: 20px; fill: none; stroke: var(--ink); stroke-width: 1.6; }
+
+/* ---------- 矮屏：桌面短屏首页不滚动，按高度收紧 ---------- */
+@media (max-height: 720px) {
+  .home-title { font-size: clamp(44px, 8vh, 64px); }
+  .question-area { margin-top: clamp(40px, 9vh, 64px); }
+  .daily-gua { margin-top: 18px; }
+}
 
 /* ---------- 手机 ---------- */
 @media (max-width: 768px) {
@@ -2014,11 +2002,6 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   #question { font-size: 19px; }
   .btn-divine { padding: 11px 26px; }
   .daily-gua { margin-top: 40px; }
-  .site-foot {
-    bottom: 0;
-    padding: 16px 8px 8px;
-    background: linear-gradient(to top, rgba(16, 41, 79, .92) 48%, rgba(16, 41, 79, 0) 100%);
-  }
   /* 起卦方式只留一行「◎ 铜钱起卦 · 改用生辰」：说明小字收起；生辰模式下已存的生辰换到第二行，两种模式第一行长得一样 */
   .method-hint > span { display: none; }
   .method-hint .mh-edit { order: 3; flex-basis: 100%; }
@@ -2061,8 +2044,8 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
 
   .history-panel {
     top: auto;
-    left: calc(var(--frame) + var(--sal));
-    right: calc(var(--frame) + var(--sar));
+    left: var(--frame);
+    right: var(--frame);
     bottom: var(--frame);
     width: auto;
     height: calc(90svh - var(--frame));
@@ -2080,13 +2063,13 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   .history-q { font-size: 15px; }
   #historyPanel.archive {
     height: auto;
-    top: calc(var(--frame) + var(--sat));
+    top: var(--frame);
     bottom: var(--frame);
     transform: scale(.985);
   }
   .history-head { padding: 16px 14px 14px 18px; }
   .panel-title h3 { font-size: 22px; }
-  .settings-content { padding: 4px 18px calc(24px + var(--sab)); }
+  .settings-content { padding: 4px 18px 24px; }
   .history-del { opacity: 1; }
   .detail-box { padding: 26px 20px 22px; }
   .gua-sheet { padding: 26px 18px 22px; }
@@ -2134,14 +2117,9 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   .pick-grid { grid-template-columns: repeat(var(--cols), minmax(44px, auto)); }
 }
 
-/* ---------- 矮屏：放在手机宽度断点之后，确保矮屏手机也能正确压缩 ---------- */
-@media (max-height: 720px) {
-  .home-title { font-size: clamp(44px, 8vh, 64px); }
-  .question-area { margin-top: clamp(40px, 9vh, 64px); }
-  .daily-gua { margin-top: 18px; }
-}
-@media (max-width: 768px) and (max-height: 680px) {
-  .home-view { padding-bottom: calc(36px + var(--sab)); }
+/* ---------- 极矮屏：仅在高度不足 600px 的小屏/横屏手机上进一步收紧 ---------- */
+@media (max-width: 768px) and (max-height: 600px) {
+  .home-view { padding-bottom: 36px; }
   .home-title { font-size: clamp(42px, 7.5vh, 52px); }
   .question-area { margin-top: clamp(24px, 5.5vh, 44px); }
   .form-row { margin-top: 22px; }
@@ -2167,8 +2145,8 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   html:has(> body.view-ritual), body.view-ritual { height: auto; overflow-x: hidden; overflow-y: auto; }
   body.view-home .site,
   body.view-ritual .site { height: auto; }
-  .home-view { height: auto; min-height: calc(100svh - var(--head-h) - var(--frame) * 2 - var(--sat)); padding-bottom: calc(44px + var(--sab)); }
-  .ritual-stage { height: auto; min-height: calc(100svh - var(--head-h) - var(--frame) * 2 - var(--sat)); padding-block: 12px calc(24px + var(--sab)); }
+  .home-view { height: auto; min-height: calc(100svh - var(--head-h) - var(--frame) * 2); padding-bottom: 44px; }
+  .ritual-stage { height: auto; min-height: calc(100svh - var(--head-h) - var(--frame) * 2); padding-block: 12px 24px; }
   .dial-core { height: auto; min-height: 240px; gap: 10px; }
   .ritual-status { min-height: 48px; }
   .ritual-status-main { font-size: 22px; }
