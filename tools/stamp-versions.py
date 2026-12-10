@@ -25,7 +25,7 @@ def stamp(rel):
     base = os.path.dirname(rel)
     new = REF.sub(lambda m: f'{m.group(1)}{m.group(2)}?v={digest(os.path.normpath(os.path.join(base, m.group(2))))}{m.group(3)}', text)
     if new != text:
-        with open(path, 'w', encoding='utf-8') as f:
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(new)
     return len(REF.findall(text))
 

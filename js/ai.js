@@ -55,7 +55,7 @@ function buildAiReadingBlock(gua, change, question, readingContext = {}, main = 
 }
 
 function fillPrompt(tpl, ctx) {
-    return String(tpl).replace(/\{(\w+)\}/g, (m, k) => (k in ctx ? ctx[k] : m));
+    return String(tpl).replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(ctx, k) ? ctx[k] : m));
 }
 
 // 按唯一 ID 写回；记录已删除/未能保存时不猜测，也不写入相似记录。
@@ -109,6 +109,14 @@ function aiReady() {
     const p = (ai.profiles && getActiveAiProfile(ai)) || {};
     return !!(p.baseUrl && p.apiKey && p.model);
 }
+function emitAiConfigSaved() {
+    if (typeof Event === 'function' && typeof document.dispatchEvent === 'function') {
+        document.dispatchEvent(new Event('ai-config-saved'));
+    }
+    if (typeof CustomEvent === 'function' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('ai-config-saved'));
+    }
+}
 // 还没配好不是出错：不用朱色，写一行淡色说明，后面一个「去设置」直接带到 AI 那一组。
 // 在设置里存好之后，这里自动换成「请 AI 解读这一卦」
 function aiNotReady(gua, change, question, bodyEl, readingContext = {}) {
@@ -116,12 +124,17 @@ function aiNotReady(gua, change, question, bodyEl, readingContext = {}) {
     bodyEl.querySelector('.ai-goset').addEventListener('click', openAiSettings);
     wireAiCopy(bodyEl, gua, change, question, readingContext);
     const onSaved = () => {
-        if (!bodyEl.isConnected) { document.removeEventListener('ai-config-saved', onSaved); return; }
-        if (!aiReady() || !bodyEl.querySelector('.ai-unset')) return;
-        document.removeEventListener('ai-config-saved', onSaved);
-        offerAiReading(gua, change, question, bodyEl, readingContext);
+        if (!bodyEl.isConnected) {
+            if (document.removeEventListener) document.removeEventListener('ai-config-saved', onSaved);
+            return;
+        }
+        const ai = loadSettings().ai || {};
+        if (!ai.enabled || !aiReady() || !bodyEl.querySelector('.ai-unset')) return;
+        if (document.removeEventListener) document.removeEventListener('ai-config-saved', onSaved);
+        if (ai.autoRun) runAiReading(gua, change, question, bodyEl, readingContext);
+        else offerAiReading(gua, change, question, bodyEl, readingContext);
     };
-    document.addEventListener('ai-config-saved', onSaved);
+    if (document.addEventListener) document.addEventListener('ai-config-saved', onSaved);
 }
 // 打开设置，滚到 AI 那一组，左边一道竖线引一下（和生辰组的引导同一个样子）
 function openAiSettings() {
@@ -157,10 +170,10 @@ function wireAiCopy(bodyEl, gua, change, question, readingContext = {}) {
         const text = buildAiPrompt(gua, change, question, readingContext);
         if (await copyText(text)) {
             showToast('提示词已复制，粘贴到 AI 对话框里就能解卦', 'success');
-            const label = btn.textContent;
+            if (!btn._origLabel) btn._origLabel = btn.textContent;
             btn.textContent = '已复制';
             clearTimeout(btn._t);
-            btn._t = setTimeout(() => { btn.textContent = label; }, 2000);
+            btn._t = setTimeout(() => { btn.textContent = btn._origLabel; }, 2000);
         } else {
             showToast('没能自动复制，换个浏览器再试试', 'error');
         }
@@ -172,6 +185,18 @@ function offerAiCopy(gua, change, question, bodyEl, readingContext = {}) {
         + '<p class="ai-copy-note">复制到 DeepSeek、豆包、Kimi 等对话里就能解卦；也可以在<button type="button" class="ai-goset">设置里填自己的接口</button>，直接在这里解。</p>';
     bodyEl.querySelector('.ai-goset').addEventListener('click', openAiSettings);
     wireAiCopy(bodyEl, gua, change, question, readingContext);
+    const onSaved = () => {
+        if (!bodyEl.isConnected) {
+            if (document.removeEventListener) document.removeEventListener('ai-config-saved', onSaved);
+            return;
+        }
+        const ai = loadSettings().ai || {};
+        if (!ai.enabled || !aiReady() || !bodyEl.querySelector('.ai-copy-note')) return;
+        if (document.removeEventListener) document.removeEventListener('ai-config-saved', onSaved);
+        if (ai.autoRun) runAiReading(gua, change, question, bodyEl, readingContext);
+        else offerAiReading(gua, change, question, bodyEl, readingContext);
+    };
+    if (document.addEventListener) document.addEventListener('ai-config-saved', onSaved);
 }
 
 async function requestAiReading(gua, change, question, bodyEl, readingContext = {}) {
@@ -188,6 +213,13 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
     const url = profile.baseUrl.replace(/\/+$/, '') + '/chat/completions';
     let acc = '';
     let textEl = null;
+    let paintRaf = 0;
+    const cancelPaint = () => {
+        if (paintRaf && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(paintRaf);
+            paintRaf = 0;
+        }
+    };
     const paint = (s) => {
         if (!textEl) {
             bodyEl.innerHTML = '<div class="ai-reading-text"></div>';
@@ -195,7 +227,20 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
         }
         textEl.textContent = s;
     };
+    const schedulePaint = () => {
+        if (paintRaf) return;
+        if (typeof requestAnimationFrame !== 'function') { paint(acc); return; }
+        paintRaf = requestAnimationFrame(() => {
+            paintRaf = 0;
+            paint(acc);
+        });
+    };
+    const flushPaint = (s) => {
+        cancelPaint();
+        paint(s);
+    };
     const fail = (msg) => {
+        cancelPaint();
         bodyEl.innerHTML = `<div class="ai-error">${escHtml(msg)}</div><button class="btn" id="aiRetryBtn">重试</button>`;
         const rb = bodyEl.querySelector('#aiRetryBtn');
         if (rb) rb.addEventListener('click', () => runAiReading(gua, change, question, bodyEl, readingContext));
@@ -231,9 +276,15 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
         const canStream = resp.body && typeof resp.body.getReader === 'function';
         if (!canStream || ctype.indexOf('json') !== -1) {
             const data = await resp.json();
+            if (data && data.error) {
+                const e = data.error;
+                const msg = typeof e === 'string' ? e : (e.message || JSON.stringify(e));
+                fail(`接口报错：${String(msg).slice(0, 240)}`);
+                return;
+            }
             acc = (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
             if (!acc) { fail('接口有回应，但没有返回解读内容。'); return; }
-            paint(acc);
+            flushPaint(acc);
             return acc;
         }
 
@@ -254,7 +305,7 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
                     return;
                 }
                 const delta = json.choices && json.choices[0] && json.choices[0].delta && json.choices[0].delta.content;
-                if (delta) { acc += delta; paint(acc); }
+                if (delta) { acc += delta; schedulePaint(); }
             } catch (e) { /* 不是完整的 JSON（按行切过，正常不会出现），跳过这一行 */ }
         };
         while (true) {
@@ -270,9 +321,19 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
         buffer += decoder.decode();
         if (buffer) eat(buffer);
         if (!acc) { fail(streamError ? `接口报错：${streamError.slice(0, 240)}` : '接口有回应，但没有返回解读内容。'); return; }
-        // 已经写出一部分又报错：留着已写的，末尾注明中断
-        if (streamError) { paint(acc + `\n\n（接口中途出错，解读没写完：${streamError.slice(0, 160)}）`); return acc; }
-        paint(acc);
+        // 已经写出一部分又报错：留着已写的并注明中断，提供重试按钮，不落盘、不锁进缓存
+        if (streamError) {
+            flushPaint(acc + `\n\n（接口中途出错，解读没写完：${streamError.slice(0, 160)}）`);
+            const rb = document.createElement('button');
+            rb.type = 'button';
+            rb.className = 'btn';
+            rb.id = 'aiRetryBtn';
+            rb.textContent = '重试';
+            rb.addEventListener('click', () => runAiReading(gua, change, question, bodyEl, readingContext));
+            bodyEl.appendChild(rb);
+            return;
+        }
+        flushPaint(acc);
         return acc;
     } catch (err) {
         if (err && err.name === 'AbortError') {
@@ -281,6 +342,7 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
         }
         fail('请求失败：' + (err && err.message ? err.message : String(err)) + '。可能是网络不通，或者被浏览器的跨域限制（CORS）拦下了。');
     } finally {
+        cancelPaint();
         clearTimeout(idle);
     }
 }
@@ -288,7 +350,9 @@ async function requestAiReading(gua, change, question, bodyEl, readingContext = 
 function setAiField(key, value) {
     const settings = loadSettings();
     settings.ai = { ...settings.ai, [key]: value };
-    return saveSettings(settings);
+    const ok = saveSettings(settings);
+    if (ok && key === 'enabled') emitAiConfigSaved();
+    return ok;
 }
 
 function setAiStatus(txt, cls) {
@@ -367,9 +431,19 @@ function saveAiConfig() {
     renderAiProfileSelect(settings.ai);
     setAiStatus('已保存「' + (settings.ai.profiles[settings.ai.activeProfile].name) + '」', 'success');
     updateAiSaveState();
-    // 结果页上「还没配置好」的说明等着这一下，配好了就换成解读按钮
-    if (typeof Event === 'function' && document.dispatchEvent) document.dispatchEvent(new Event('ai-config-saved'));
+    // 结果页上「还没配置好」或「复制提示词」等着这一下，配好了就换成解读按钮
+    emitAiConfigSaved();
     return true;
+}
+
+let _aiTestSeq = 0;
+let _aiTestCtrl = null;
+function cancelAiConnectionTest() {
+    _aiTestSeq++;
+    if (_aiTestCtrl) {
+        try { _aiTestCtrl.abort(); } catch (e) {}
+        _aiTestCtrl = null;
+    }
 }
 
 function switchAiProfile(index) {
@@ -385,9 +459,11 @@ function switchAiProfile(index) {
         setAiStatus('切换失败，刚才填的内容还在，再试一次', 'error');
         return;
     }
+    cancelAiConnectionTest();
     loadActiveProfileToForm(ai);
     renderAiProfileSelect(ai);
     setAiStatus('已切换到「' + (ai.profiles[index].name) + '」', 'success');
+    emitAiConfigSaved();
 }
 
 function newAiProfile() {
@@ -402,6 +478,7 @@ function newAiProfile() {
         setAiStatus('新建失败，刚才填的内容还在，再试一次', 'error');
         return;
     }
+    cancelAiConnectionTest();
     loadActiveProfileToForm(ai);
     renderAiProfileSelect(ai);
     setAiStatus('已新建「' + p.name + '」，填好后点保存', 'success');
@@ -425,9 +502,11 @@ function deleteAiProfile() {
             setAiStatus('删除失败，配置还在，再试一次', 'error');
             return;
         }
+        cancelAiConnectionTest();
         loadActiveProfileToForm(fAi);
         renderAiProfileSelect(fAi);
         setAiStatus('已删除', 'success');
+        emitAiConfigSaved();
     });
 }
 
@@ -438,17 +517,58 @@ async function testAiConnection() {
     const status = document.getElementById('aiStatus');
     const setStatus = (txt, cls) => { if (status) { status.textContent = txt; status.className = 'bazi-status' + (cls ? ' ' + cls : ''); } };
     if (!profile.baseUrl || !profile.apiKey || !profile.model) { setStatus('先把接口地址、API Key 和模型名称填完整', 'error'); return; }
+    cancelAiConnectionTest();
+    const seq = _aiTestSeq;
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    _aiTestCtrl = ctrl;
+    let timedOut = false;
+    const timer = ctrl ? setTimeout(() => { timedOut = true; ctrl.abort(); }, 15000) : 0;
     setStatus('测试中…', '');
     try {
         const resp = await fetch(profile.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
+            signal: ctrl ? ctrl.signal : undefined,
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + profile.apiKey },
             body: JSON.stringify({ model: profile.model, stream: false, max_tokens: 8, messages: [{ role: 'user', content: '回复一个字：通' }] })
         });
-        if (resp.ok) { setStatus('连接成功', 'success'); }
-        else { let t = ''; try { t = (await resp.text()).slice(0, 160); } catch (e) {} setStatus(`连接失败（${resp.status}）：${t}`, 'error'); }
+        if (seq !== _aiTestSeq) return;
+        if (!resp.ok) {
+            let t = '';
+            try { t = (await resp.text()).slice(0, 160); } catch (e) {}
+            if (seq !== _aiTestSeq) return;
+            setStatus(`连接失败（${resp.status}）：${t}`, 'error');
+            return;
+        }
+        let raw = '';
+        try { raw = await resp.text(); } catch (e) {}
+        if (seq !== _aiTestSeq) return;
+        let data = null;
+        try { data = JSON.parse(raw); } catch (e) {}
+        if (!data || typeof data !== 'object') {
+            setStatus('连接失败：接口返回的不是 JSON（可能填错了地址）', 'error');
+            return;
+        }
+        if (data.error) {
+            const err = data.error;
+            const msg = typeof err === 'string' ? err : (err.message || JSON.stringify(err));
+            setStatus(`连接失败：${String(msg).slice(0, 160)}`, 'error');
+            return;
+        }
+        if (!Array.isArray(data.choices) && !data.id && !data.object) {
+            setStatus('连接失败：返回格式不符合聊天接口规范', 'error');
+            return;
+        }
+        setStatus('连接成功', 'success');
     } catch (e) {
-        setStatus('连接失败：' + (e && e.message ? e.message : String(e)) + '。也可能是被浏览器的跨域限制（CORS）拦下了。', 'error');
+        if (seq !== _aiTestSeq) return;
+        if (timedOut || (e && e.name === 'AbortError')) {
+            setStatus('连接超时（15 秒没有回应），请检查接口地址或网络', 'error');
+        } else {
+            setStatus('连接失败：' + (e && e.message ? e.message : String(e)) + '。也可能是被浏览器的跨域限制（CORS）拦下了。', 'error');
+        }
+    } finally {
+        clearTimeout(timer);
+        if (_aiTestCtrl === ctrl) _aiTestCtrl = null;
     }
 }
 

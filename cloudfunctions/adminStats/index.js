@@ -11,19 +11,22 @@ const db = app.database();
 const _ = db.command;
 
 // 取 created_at 不早于 since 的全部记录。服务端单次最多 1000 条，按页往下翻
+const MAX_PAGES = 50;
 async function since(name, from, fields) {
     const rows = [];
-    for (let skip = 0; ; skip += 1000) {
+    for (let page = 0; page < MAX_PAGES; page++) {
         const { data } = await db.collection(name)
             .where({ created_at: _.gte(new Date(from)) })
             .orderBy('created_at', 'asc')
+            .orderBy('_id', 'asc')
             .field(fields)
-            .skip(skip)
+            .skip(page * 1000)
             .limit(1000)
             .get();
         rows.push(...data);
         if (data.length < 1000) return rows;
     }
+    return rows;
 }
 
 const ALLOWED_ORIGINS = [
@@ -59,6 +62,7 @@ exports.main = async (event) => {
     const origin = h.origin || h.Origin || '';
     if (event.httpMethod === 'OPTIONS') return reply(204, origin);
     if (event.httpMethod !== 'POST') return reply(405, origin, { error: 'method' });
+    if (origin && !ALLOWED_ORIGINS.includes(origin)) return reply(403, origin, { error: 'origin' });
 
     let data;
     try {
@@ -68,6 +72,7 @@ exports.main = async (event) => {
     } catch (e) {
         return reply(400, origin, { error: 'bad json' });
     }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return reply(400, origin, { error: 'bad json' });
 
     if (!passwordOk(data.password)) {
         // 拖一下再回，暴力试密码会很慢

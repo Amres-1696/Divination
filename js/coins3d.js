@@ -10,7 +10,22 @@ const Coins3D = (() => {
     const HOP1 = 2;
     const VER = '1';
     const contactH = tilt => R * Math.sin(Math.abs(tilt)) + (T / 2) * Math.cos(tilt);
-    let THREE = null, assets = null, loading = null;
+    const isCoarse = () => typeof window !== 'undefined' && (Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || window.innerWidth <= 768);
+    let THREE = null, assets = null, loading = null, scratch = null;
+    function ensureScratch() {
+        if (scratch || !THREE) return scratch;
+        const xAxis = new THREE.Vector3(1, 0, 0);
+        scratch = {
+            zAxis: new THREE.Vector3(0, 0, 1),
+            axis: new THREE.Vector3(),
+            qa: new THREE.Quaternion(),
+            qb: new THREE.Quaternion(),
+            ql: new THREE.Quaternion(),
+            faceZi: new THREE.Quaternion().setFromAxisAngle(xAxis, 0),
+            faceBei: new THREE.Quaternion().setFromAxisAngle(xAxis, Math.PI),
+        };
+        return scratch;
+    }
 
     function base() { return new URL('coins3d/', document.baseURI).href; }
     function usable() {
@@ -26,11 +41,14 @@ const Coins3D = (() => {
         if (!usable()) return (loading = Promise.resolve(false));
         loading = (async () => {
             const B = base();
+            prefetchSfx();
             THREE = await import(B + 'three.module.min.js');
+            ensureScratch();
             const { RGBELoader } = await import(B + 'RGBELoader.js');
             const tl = new THREE.TextureLoader();
+            const aniso = isCoarse() ? 1 : 4;
             const tex = (name, srgb) => new Promise((res, rej) => tl.load(`${B}tex/${name}?v=${VER}`, t => {
-                t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; res(t);
+                t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; res(t);
             }, undefined, rej));
             const [env, ziC, ziR, ziN, beiC, beiR, beiN] = await Promise.all([
                 new RGBELoader().loadAsync(`${B}tex/env.hdr?v=${VER}`),
@@ -60,17 +78,17 @@ const Coins3D = (() => {
         hole.moveTo(-HOLE, -HOLE); hole.lineTo(-HOLE, HOLE); hole.lineTo(HOLE, HOLE); hole.lineTo(HOLE, -HOLE); hole.lineTo(-HOLE, -HOLE);
         shape.holes.push(hole);
         const bt = 0.00014;
-        const g = new THREE.ExtrudeGeometry(shape, { depth: T - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bt, bevelSegments: 3, curveSegments: 96 });
+        const g = new THREE.ExtrudeGeometry(shape, { depth: T - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bt, bevelSegments: isCoarse() ? 1 : 2, curveSegments: 36 });
         g.translate(0, 0, -(T - 2 * bt) / 2);
         const pos = g.attributes.position, uv = g.attributes.uv;
         for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / DIAM + 0.5, pos.getY(i) / DIAM + 0.5);
         g.computeVertexNormals();
         // 按三角形朝向分三组：字面（+Z）、背面（−Z）、边与孔壁
         const n = pos.count, buckets = [[], [], []];
-        const a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), fn = V(0, 0, 0);
+        const a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), ab = V(0, 0, 0), fn = V(0, 0, 0);
         for (let i = 0; i < n; i += 3) {
             a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
-            fn.subVectors(c, b).cross(a.clone().sub(b)).normalize();
+            fn.subVectors(c, b).cross(ab.subVectors(a, b)).normalize();
             buckets[fn.z > 0.9 ? 0 : fn.z < -0.9 ? 1 : 2].push(i);
         }
         const out = new THREE.BufferGeometry(), attrs = { position: 3, normal: 3, uv: 2 }, arrays = {};
@@ -122,16 +140,16 @@ const Coins3D = (() => {
     }
     // 一枚的位姿（Blender 坐标，Z 朝上）。t 是这枚自己的帧（0 = 离手）
     function coinPose(c, t, out) {
-        const V = (x, y, z) => new THREE.Vector3(x, y, z);
-        const faceQ = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), c.face === 'zi' ? 0 : Math.PI);
-        const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), Z = V(0, 0, 1);
+        const sc = ensureScratch();
+        const faceQ = c.face === 'zi' ? sc.faceZi : sc.faceBei;
         if (t <= c.D) {
             const tt = Math.max(t, 0) / FPS, uu = Math.max(t, 0) / c.D;
             const z = c.z0 - c.v0 * tt - 0.5 * G * tt * tt;
             const flip = c.delta + (1 - uu) * c.turns * 2 * Math.PI;
-            qa.setFromAxisAngle(V(Math.cos(c.yaw0), Math.sin(c.yaw0), 0), flip);
-            qb.setFromAxisAngle(Z, c.yaw0 + c.yawDrift * uu);
-            out.q.copy(qa).multiply(qb).multiply(faceQ);
+            sc.axis.set(Math.cos(c.yaw0), Math.sin(c.yaw0), 0);
+            sc.qa.setFromAxisAngle(sc.axis, flip);
+            sc.qb.setFromAxisAngle(sc.zAxis, c.yaw0 + c.yawDrift * uu);
+            out.q.copy(sc.qa).multiply(sc.qb).multiply(faceQ);
             out.p.copy(c.start).lerp(c.land, uu);
             out.p.z = Math.max(z, 0) + contactH(uu > 0.9 ? flip : 0);
             return out;
@@ -142,39 +160,76 @@ const Coins3D = (() => {
         let tilt = c.delta * (0.2 + 0.8 * Math.exp(-s)) * Math.max(0, 1 - s / S) ** 0.75;
         if (s > S - 0.01) tilt = 0;
         const phi = c.yaw0 + 0.6 * s + 3 * S / 2.5 * Math.min(s / S, 1) ** 2.5;
-        qa.setFromAxisAngle(V(Math.cos(phi), Math.sin(phi), 0), tilt);
-        qb.setFromAxisAngle(Z, c.yaw0 + c.yawDrift);
-        out.q.copy(qa).multiply(qb).multiply(faceQ);
+        sc.axis.set(Math.cos(phi), Math.sin(phi), 0);
+        sc.qa.setFromAxisAngle(sc.axis, tilt);
+        sc.qb.setFromAxisAngle(sc.zAxis, c.yaw0 + c.yawDrift);
+        out.q.copy(sc.qa).multiply(sc.qb).multiply(faceQ);
         out.p.copy(c.land); out.p.z = contactH(tilt) + hop;
         return out;
     }
     // 再掷时被拿走的一枚：往镜头这边提起来，朝新一把的来向带出画面
     function liftPose(c, t, len, hand, out) {
         coinPose(c, 999, out);
+        const sc = ensureScratch();
         const e = Math.min(1, Math.max(0, t / len)) ** 3;
         out.p.x += Math.cos(hand) * 0.10 * e; out.p.y += Math.sin(hand) * 0.10 * e;
         out.p.z = T / 2 + 0.24 * Math.sin(Math.PI / 2 * e);
-        out.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-Math.sin(hand), Math.cos(hand), 0), e * 1.2));
+        sc.axis.set(-Math.sin(hand), Math.cos(hand), 0);
+        sc.ql.setFromAxisAngle(sc.axis, e * 1.2);
+        out.q.premultiply(sc.ql);
         return out;
     }
 
     // ---------------------------------------------------------------- 声音（宣传片同一套做法预渲的短音效，每段约 9 KB）
-    let actx = null;
-    const sfx = {};
-    function soundOn() { return typeof loadSettings !== 'function' || loadSettings().coinSound !== false; }
+    const SFX_NAMES = ['land0', 'land1', 'land2', 'land3', 'land4', 'land5', 'lift'];
+    let actx = null, soundEnabled = true;
+    const sfx = {}, sfxRaw = {}, sfxFetching = {};
+    function refreshSoundOn() {
+        soundEnabled = typeof loadSettings !== 'function' || loadSettings().coinSound !== false;
+        return soundEnabled;
+    }
+    function fetchSfxBuf(name) {
+        if (sfxRaw[name]) return Promise.resolve(sfxRaw[name]);
+        if (sfxFetching[name]) return sfxFetching[name];
+        if (typeof fetch !== 'function') return Promise.resolve(null);
+        sfxFetching[name] = fetch(`${base()}sfx/${name}.mp3?v=${VER}`)
+            .then(r => (r && r.ok !== false ? r.arrayBuffer() : null))
+            .then(b => { if (b) sfxRaw[name] = b; return b; })
+            .catch(() => null);
+        return sfxFetching[name];
+    }
+    function prefetchSfx() {
+        SFX_NAMES.forEach(fetchSfxBuf);
+    }
+    function decodeAllSfx() {
+        if (!actx) return;
+        const ctx = actx;
+        SFX_NAMES.forEach(n => {
+            if (sfx[n]) return;
+            fetchSfxBuf(n).then(b => {
+                if (!b || !actx || actx !== ctx) return;
+                return ctx.decodeAudioData(b.slice(0)).then(buf => { sfx[n] = buf; });
+            }).catch(() => {});
+        });
+    }
+    function suspendAudio() {
+        if (actx && actx.state === 'running') {
+            try { const p = actx.suspend(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+        }
+    }
     function audioWake() {
-        if (!soundOn()) return;
+        if (!refreshSoundOn()) return;
         try {
-            if (!actx) {
-                actx = new (window.AudioContext || window.webkitAudioContext)();
-                ['land0', 'land1', 'land2', 'land3', 'land4', 'land5', 'lift'].forEach(n =>
-                    fetch(`${base()}sfx/${n}.mp3?v=${VER}`).then(r => r.arrayBuffer()).then(b => actx.decodeAudioData(b)).then(buf => { sfx[n] = buf; }).catch(() => {}));
+            if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+            decodeAllSfx();
+            if (actx.state === 'suspended' || actx.state === 'interrupted') {
+                const p = actx.resume();
+                if (p && p.catch) p.catch(() => {});
             }
-            if (actx.state === 'suspended') actx.resume();
         } catch (e) { actx = null; }
     }
     function play(name, pan, gain) {
-        if (!actx || !sfx[name] || !soundOn()) return;
+        if (!actx || !sfx[name] || !soundEnabled) return;
         try {
             const src = actx.createBufferSource(); src.buffer = sfx[name];
             const g = actx.createGain(); g.gain.value = gain;
@@ -187,6 +242,8 @@ const Coins3D = (() => {
     // ---------------------------------------------------------------- 台子：一张透明画布盖在铜钱那一格上，约 10 × 7 枚铜钱大
     function attach(slot, coinPx) {
         if (!assets) return null;
+        refreshSoundOn();
+        const mobile = isCoarse();
         const W = Math.round(coinPx * 10), H = Math.round(coinPx * 7);
         const canvas = document.createElement('canvas');
         canvas.className = 'coins-3d-canvas';
@@ -201,7 +258,8 @@ const Coins3D = (() => {
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.NoToneMapping;             // 宣传片用 Blender 的 Standard，不压高光
         renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.type = mobile ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+        renderer.shadowMap.autoUpdate = false;
         renderer.setClearColor(0x000000, 0);
         slot.classList.add('coins-3d');
         slot.appendChild(canvas);
@@ -222,10 +280,12 @@ const Coins3D = (() => {
         const sun = new THREE.DirectionalLight(0xffffff, 0);
         sun.position.set(Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)).multiplyScalar(0.5);
         sun.castShadow = true;
-        sun.shadow.mapSize.set(1024, 1024);
+        const shadowSize = mobile ? 256 : 512;
+        sun.shadow.mapSize.set(shadowSize, shadowSize);
         const half = viewH * W / H / 2 + 0.05;
         Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 0.01, far: 2 });
-        sun.shadow.radius = 3; sun.shadow.bias = -0.0002;
+        if (!mobile) sun.shadow.radius = 3;
+        sun.shadow.bias = -0.0002;
         root.add(sun); root.add(sun.target);
         const floorMat = new THREE.ShadowMaterial({ opacity: 0.42 });
         const floor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), floorMat);
@@ -242,34 +302,71 @@ const Coins3D = (() => {
             const b = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
             b.position.z = 0.00005; b.visible = false; root.add(b); blobs.push(b);
         }
-        // 运动模糊：飞着的时候按快门 0.5 帧取 8 个时刻分别渲，再平均；停稳了直接渲到画布上
-        const N = 8;
-        const rts = Array.from({ length: N }, () => new THREE.WebGLRenderTarget(W * dpr, H * dpr, { type: THREE.HalfFloatType }));
-        const avg = new THREE.ShaderMaterial({
-            uniforms: Object.fromEntries(Array.from({ length: N }, (_, i) => ['t' + i, { value: rts[i].texture }]).concat([['n', { value: N }]])),
-            vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-            fragmentShader: `varying vec2 vUv; uniform float n; ${Array.from({ length: N }, (_, i) => `uniform sampler2D t${i};`).join('')}
-                vec3 toSrgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c)); }
-                void main(){ vec4 s = vec4(0.); ${Array.from({ length: N }, (_, i) => `if (${i}. < n) s += texture2D(t${i}, vUv);`).join(' ')} s /= n;
-                vec3 c = s.a > 0. ? s.rgb / s.a : vec3(0.); gl_FragColor = vec4(toSrgb(c) * s.a, s.a); }`,
-            depthTest: false, depthWrite: false, blending: THREE.NoBlending,
-        });
-        const quadGeo = new THREE.PlaneGeometry(2, 2);
-        const quadScene = new THREE.Scene(); quadScene.add(new THREE.Mesh(quadGeo, avg));
-        const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        // 运动模糊：桌面端飞着时按快门 0.5 帧取 4 个时刻分别渲，再平均；移动端或不支持 HalfFloat FBO 时直接单遍渲染
+        const N = 4;
+        let useBlur = !mobile;
+        let rts = [], avg = null, quadGeo = null, quadScene = null, quadCam = null;
+        function disposeBlur() {
+            rts.forEach(r => r.dispose());
+            rts = [];
+            if (avg) { avg.dispose(); avg = null; }
+            if (quadGeo) { quadGeo.dispose(); quadGeo = null; }
+            quadScene = null;
+            quadCam = null;
+            useBlur = false;
+        }
+        if (useBlur) {
+            try {
+                const rtW = Math.max(1, Math.round(W * dpr)), rtH = Math.max(1, Math.round(H * dpr));
+                rts = Array.from({ length: N }, () => new THREE.WebGLRenderTarget(rtW, rtH, { type: THREE.HalfFloatType }));
+                avg = new THREE.ShaderMaterial({
+                    uniforms: Object.fromEntries(Array.from({ length: N }, (_, i) => ['t' + i, { value: rts[i].texture }]).concat([['n', { value: N }]])),
+                    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+                    fragmentShader: `varying vec2 vUv; uniform float n; ${Array.from({ length: N }, (_, i) => `uniform sampler2D t${i};`).join('')}
+                        vec3 toSrgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c)); }
+                        void main(){ vec4 s = vec4(0.); ${Array.from({ length: N }, (_, i) => `if (${i}. < n) s += texture2D(t${i}, vUv);`).join(' ')} s /= n;
+                        vec3 c = s.a > 0. ? s.rgb / s.a : vec3(0.); gl_FragColor = vec4(toSrgb(c) * s.a, s.a); }`,
+                    depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+                });
+                quadGeo = new THREE.PlaneGeometry(2, 2);
+                quadScene = new THREE.Scene(); quadScene.add(new THREE.Mesh(quadGeo, avg));
+                quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+            } catch (e) { disposeBlur(); }
+        }
         const tmp = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
         // 预热：着色器编译、贴图上传、环境图和阴影都在搭台时做完（这时圆图正在展开，没人在掷），
         // 不然第一次掷钱的头几帧会卡一下
         try {
             meshes.slice(0, 3).forEach((m, j) => { m.visible = true; m.position.set((j - 1) * 1.5 * DIAM, 0, T / 2); });
             renderer.compile(scene, cam);
-            renderer.compile(quadScene, quadCam);
             assets.mats.forEach(m => ['map', 'roughnessMap', 'normalMap'].forEach(k => m[k] && renderer.initTexture(m[k])));
-            renderer.setRenderTarget(rts[0]); renderer.render(scene, cam);
-            renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
+            if (useBlur) {
+                renderer.compile(quadScene, quadCam);
+                renderer.shadowMap.needsUpdate = true;
+                renderer.setRenderTarget(rts[0]);
+                const gl = renderer.getContext();
+                if (!gl || gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+                    renderer.setRenderTarget(null);
+                    disposeBlur();
+                } else {
+                    renderer.render(scene, cam);
+                    renderer.setRenderTarget(null);
+                    renderer.render(quadScene, quadCam);
+                }
+            }
+            if (!useBlur) {
+                renderer.shadowMap.needsUpdate = true;
+                renderer.setRenderTarget(null);
+                renderer.render(scene, cam);
+            }
             meshes.forEach(m => { m.visible = false; });
+            renderer.setRenderTarget(null);
+            renderer.shadowMap.needsUpdate = true;
             renderer.render(scene, cam);
-        } catch (e) { meshes.forEach(m => { m.visible = false; }); }
+        } catch (e) {
+            disposeBlur();
+            meshes.forEach(m => { m.visible = false; });
+        }
         function setMesh(j, show) {
             const m = meshes[j], b = blobs[j];
             m.visible = b.visible = show;
@@ -279,7 +376,7 @@ const Coins3D = (() => {
             const k = Math.min(1, Math.max(0, 1 - (tmp.p.z - T / 2) / 0.03));
             b.material.opacity = k; b.scale.setScalar(1 + (1 - k) * 0.6);
         }
-        let state = null, t0 = 0, raf = 0, dead = false;
+        let state = null, t0 = 0, raf = 0, dead = false, contextLost = false;
         const timers = [];
         function place(t) {
             state.cur.forEach((c, j) => { const lt = t - state.lead - c.delay; setMesh(j, lt >= 0 && (coinPose(c, lt, tmp), true)); });
@@ -292,21 +389,23 @@ const Coins3D = (() => {
             raf = 0;
             if (dead || !state) return;
             const t = (performance.now() - t0) / 1000 * FPS;
-            const moving = (state.prev && t < state.lift + 1) || state.cur.some(c => { const lt = t - state.lead - c.delay; return lt > -1 && lt < c.D + 3; });
+            const moving = useBlur && ((state.prev && t < state.lift + 1) || state.cur.some(c => { const lt = t - state.lead - c.delay; return lt > -1 && lt < c.D + 3; }));
             if (moving) {
                 for (let i = 0; i < N; i++) {
                     place(t + (i / (N - 1) - 0.5) * 0.5);
+                    if (i === 0) renderer.shadowMap.needsUpdate = true;
                     renderer.setRenderTarget(rts[i]); renderer.clear(); renderer.render(scene, cam);
                 }
                 renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
             } else {
                 place(t);
+                renderer.shadowMap.needsUpdate = true;
                 renderer.setRenderTarget(null); renderer.render(scene, cam);
             }
             // 停稳之后再画一帧就不再画了，省电
             if (t < state.end) raf = requestAnimationFrame(frame);
         }
-        return {
+        const api = {
             // 掷一把：line 是这一爻（6 / 7 / 8 / 9），背面朝上的枚数照 LINE_TO_BEI。返回最后一枚着地还要多少毫秒
             toss(line, quick) {
                 if (dead) return 0;
@@ -335,24 +434,44 @@ const Coins3D = (() => {
             destroy() {
                 if (dead) return;
                 dead = true;
+                canvas.removeEventListener('webglcontextlost', onContextLost, false);
                 if (raf) cancelAnimationFrame(raf);
                 timers.forEach(clearTimeout);
-                rts.forEach(r => r.dispose()); avg.dispose(); quadGeo.dispose();
+                timers.length = 0;
+                suspendAudio();
+                disposeBlur();
                 blobs.forEach(b => b.material.dispose()); blobGeo.dispose(); blobTex.dispose();
                 floor.geometry.dispose(); floorMat.dispose(); envTex.dispose();
-                renderer.dispose(); renderer.forceContextLoss();
+                renderer.dispose();
+                if (!contextLost) { try { renderer.forceContextLoss(); } catch (e) {} }
                 canvas.remove();
                 slot.classList.remove('coins-3d');
             },
         };
+        const onContextLost = e => {
+            e.preventDefault();
+            contextLost = true;
+            api.destroy();
+        };
+        canvas.addEventListener('webglcontextlost', onContextLost, false);
+        return api;
     }
 
-    // 页面一加载完就取（开了省流量的除外：等到开始起卦再取）
+    // 页面加载后空闲时预取（仅铜钱起卦且未跳过仪式、且未开省流量时；不抢占首屏圆图入场）
     if (typeof window !== 'undefined' && typeof document !== 'undefined' && window.addEventListener) {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) suspendAudio();
+        });
         const later = () => {
             const save = navigator.connection && navigator.connection.saveData;
             if (save) return;
-            setTimeout(() => preload(), 200);
+            if (typeof loadSettings === 'function') {
+                const s = loadSettings();
+                if (s.method !== 'coin' || s.ritual === 'none') return;
+            }
+            const run = () => preload();
+            if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 2500 });
+            else setTimeout(run, 1500);
         };
         if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
     }

@@ -55,6 +55,7 @@ async function divine() {
     btn.disabled = true;
     if (btnText) btnText.textContent = '演卦';
 
+    let ritual = null;
     try {
         // 问题从输入框升到顶栏挂着，结果出来时落成「所问」标题
         if (typeof carryQuestion === 'function') carryQuestion(question);
@@ -87,7 +88,7 @@ async function divine() {
         const ritualMode = prefersReducedMotion ? 'none' : (paceSetting || 'full');
         let chosenCard = null;
         if (ritualMode !== 'none') {
-            const ritual = new HexRitual(stage, gua, hexLines, change, settings.method, ritualMode, ritualNote(settings.method, now, nums));
+            ritual = new HexRitual(stage, gua, hexLines, change, settings.method, ritualMode, ritualNote(settings.method, now, nums));
             // 仪式与「跳过」信号竞速：点跳过即直奔结果，不触碰内部动画时序
             let skipped = false;
             const skipPromise = new Promise(res => { ritual._onSkip = () => { skipped = true; ritual.abort(); res(); }; });
@@ -103,6 +104,7 @@ async function divine() {
         renderResult(gua, hexLines, change, question, fullBin, chosenCard, null, readingContext);
         if (nums) ['numA', 'numB'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     } catch (error) {
+        if (ritual) ritual.abort();
         if (typeof dropQuestionCarry === 'function') dropQuestionCarry();
         if (typeof setPageView === 'function') setPageView('home');
         resultArea.innerHTML = '';
@@ -254,7 +256,7 @@ function buildCallouts(hexLines, changingYaos) {
     for (let i = 5; i >= 0; i--) {
         const line = hexLines[i];
         const moving = changingYaos.includes(i);
-        const after = moving ? yaoLabel(line === 9 ? 8 : 7, i) : '';
+        const after = moving ? yaoLabel((line === 9 || line === 7) ? 8 : 7, i) : '';
         rows.push(`<li class="co${moving ? ' moving' : ''}" style="--r:${5 - i}" data-i="${i}">
 <span class="co-name" data-ben="${yaoLabel(line, i)}" data-zhi="${moving ? after : yaoLabel(line, i)}">${yaoLabel(line, i)}</span>${moving ? `<span class="co-note" data-ben="动 → ${after}" data-zhi="由${yaoLabel(line, i)}变">动 → ${after}</span>` : ''}</li>`);
     }
@@ -270,7 +272,9 @@ function buildMiniRing(v) {
     return `<svg class="mini-ring" viewBox="0 0 40 40" aria-hidden="true"><path d="${ticks}" class="mr-tick"/><path d="M${pt(6, d)}L${pt(19.5, d)}" class="mr-on"/></svg>`;
 }
 
+let _renderToken = 0;
 function renderResult(gua, hexLines, change, question, fullBin, sourceCard, savedAi, readingContext = {}) {
+    const renderToken = ++_renderToken;
     const resultArea = document.getElementById('resultArea');
     const verdict = getVerdict(gua);
     const verdictText = { ji: '吉', xiong: '凶', ping: '平' };
@@ -469,7 +473,7 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
         } else if (typeof aiReady === 'function' && !aiReady()) {
             // 开了 AI 解卦但还没配好：不放解读按钮，直接说缺什么、带去设置
             aiNotReady(gua, change, question, aiBody, readingContext);
-        } else if (aiSettings.autoRun || (readingContext.historyId && _aiByRecord.has(readingContext.historyId))) {
+        } else if (!shared && (aiSettings.autoRun || (readingContext.historyId && _aiByRecord.has(readingContext.historyId)))) {
             // 自动解读；或者这条记录这次已经请过（正在请 / 请到了没存进牌册），接着用那一次的
             runAiReading(gua, change, question, aiBody, readingContext);
         } else {
@@ -497,13 +501,23 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
     }, 2600);
     if (sourceCard && typeof Cosmos !== 'undefined') {
         // 圆图上（或牌册缩略图里）的那一卦飞到这里，落定后换成页面上的卦画
-        requestAnimationFrame(() => Cosmos.toResult(sourceCard.cosmosValue, glyphEl, {
-            fromRect: sourceCard.fromRect || null,
-            done: land
-        }));
+        requestAnimationFrame(() => {
+            if (renderToken !== _renderToken) return;
+            if (!glyphEl || glyphEl.isConnected === false) return;
+            Cosmos.toResult(sourceCard.cosmosValue, glyphEl, {
+                fromRect: sourceCard.fromRect || null,
+                done: () => {
+                    if (renderToken !== _renderToken) return;
+                    land();
+                }
+            });
+        });
     } else {
         if (typeof Cosmos !== 'undefined') Cosmos.hide();
-        setTimeout(land, 250);
+        setTimeout(() => {
+            if (renderToken !== _renderToken) return;
+            land();
+        }, 250);
     }
     const page = resultArea.querySelector('.result');
     setTimeout(() => { if (page && page.classList) page.classList.remove('entering'); }, 2200);

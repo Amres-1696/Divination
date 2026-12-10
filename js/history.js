@@ -5,22 +5,35 @@ function makeHistoryId() {
     return 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
-function readHistorySafe() {
+function readHistoryWithRaw() {
     try {
         const raw = localStorage.getItem('divinationHistory');
-        if (!raw) return [];
+        if (!raw) return { history: [], raw: '' };
         const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [];
+        if (!Array.isArray(parsed)) return { history: [], raw: '' };
         // 一次性迁移：给旧记录补 id。按记录内容确定性生成——即便迁移落库失败
         // （配额满/隐私模式），下次读取也会得到相同 id，删除/回看按 id 定位依然有效
+        let outRaw = raw;
         if (parsed.some(h => h && !h.id)) {
             parsed.forEach((h, i) => { if (h && !h.id) h.id = 'm' + i + '_' + simpleHash(JSON.stringify(h)); });
-            try { localStorage.setItem('divinationHistory', JSON.stringify(parsed)); } catch (e) {}
+            outRaw = JSON.stringify(parsed);
+            try { localStorage.setItem('divinationHistory', outRaw); } catch (e) {}
         }
-        return parsed;
+        return { history: parsed, raw: outRaw };
     } catch (e) {
-        return [];
+        return { history: [], raw: '' };
     }
+}
+
+function readHistorySafe() {
+    return readHistoryWithRaw().history;
+}
+
+function refreshHistoryBadge() {
+    const { history } = readHistoryWithRaw();
+    updateHistoryCount(history.length);
+    const clearBtn = document.getElementById('clearHistoryBtn');
+    if (clearBtn) clearBtn.disabled = !history.length;
 }
 
 function saveToHistory(question, gua, fullBin, hexLines, change, readingContext = {}) {
@@ -112,9 +125,63 @@ function pad2(n) { return String(n).padStart(2, '0'); }
 function archiveCaption() {
     return `${term('方图', TIPS.fangtu)}里亮起的格子是你起过的卦，次数越多越亮；点击一格，可只看这一卦的记录。`;
 }
+function wireArchiveMap(map) {
+    if (map._wired || !map.addEventListener) return;
+    map._wired = true;
+    map.addEventListener('click', (e) => {
+        const target = e.target;
+        if (!target || !target.closest) return;
+        if (target.closest('#amClear')) {
+            _archiveFilter = null;
+            loadHistory({ quiet: true });
+            return;
+        }
+        const cell = target.closest('.am-cell.lit');
+        if (!cell) return;
+        const v = Number(cell.dataset.v);
+        _archiveFilter = _archiveFilter === v ? null : v;
+        loadHistory({ quiet: true });
+    });
+    map.addEventListener('mouseover', (e) => {
+        const cell = e.target && e.target.closest ? e.target.closest('.am-cell.lit') : null;
+        if (!cell || (e.relatedTarget && cell.contains && cell.contains(e.relatedTarget))) return;
+        const v = Number(cell.dataset.v);
+        const g = guaOfShao(v);
+        const cap = document.getElementById('amCaption');
+        const counts = map._counts;
+        if (cap && _archiveFilter == null && g && counts) {
+            cap.innerHTML = `<b>${g[0]}</b> · ${counts[v]} 次 · ${guaOrdinal(g)}`;
+        }
+    });
+    map.addEventListener('mouseout', (e) => {
+        const cell = e.target && e.target.closest ? e.target.closest('.am-cell.lit') : null;
+        if (!cell || (e.relatedTarget && cell.contains && cell.contains(e.relatedTarget))) return;
+        const cap = document.getElementById('amCaption');
+        if (cap && _archiveFilter == null) cap.innerHTML = archiveCaption();
+    });
+}
+
 function renderArchiveMap(history) {
     const map = document.getElementById('historyMap');
     if (!map) return;
+    wireArchiveMap(map);
+
+    // 只有筛选条件变化（记录与日期都没变）时，原地切换 .sel 与说明文案，不重建 64 格
+    const existingCells = map.querySelectorAll ? map.querySelectorAll('.am-cell') : [];
+    if (_archiveDataSig && map._dataSig === _archiveDataSig && map._counts && history.length > 0 && existingCells.length === 64) {
+        existingCells.forEach(c => {
+            c.classList.toggle('sel', _archiveFilter === Number(c.dataset.v));
+        });
+        const cap = document.getElementById('amCaption');
+        if (cap) {
+            const filtered = _archiveFilter != null ? guaOfShao(_archiveFilter) : null;
+            cap.innerHTML = filtered
+                ? `只看 <b>${filtered[0]}</b> · ${map._counts[_archiveFilter]} 次 <button type="button" class="am-clear" id="amClear">显示全部</button>`
+                : archiveCaption();
+        }
+        return;
+    }
+
     const counts = new Array(64).fill(0);
     const tally = { ji: 0, ping: 0, xiong: 0 };
     history.forEach(h => {
@@ -157,29 +224,81 @@ function renderArchiveMap(history) {
 <p class="am-caption" id="amCaption">${filtered
         ? `只看 <b>${filtered[0]}</b> · ${counts[_archiveFilter]} 次 <button type="button" class="am-clear" id="amClear">显示全部</button>`
         : archiveCaption()}</p>`;
+    map._counts = counts;
+    map._dataSig = _archiveDataSig;
+}
 
-    map.querySelectorAll('.am-cell.lit').forEach(cell => {
-        cell.addEventListener('click', () => {
-            const v = Number(cell.dataset.v);
-            _archiveFilter = _archiveFilter === v ? null : v;
-            loadHistory({ quiet: true });
-        });
-        cell.addEventListener('mouseenter', () => {
-            const g = guaOfShao(Number(cell.dataset.v));
-            const cap = document.getElementById('amCaption');
-            if (cap && _archiveFilter == null && g) cap.innerHTML = `<b>${g[0]}</b> · ${counts[Number(cell.dataset.v)]} 次 · ${guaOrdinal(g)}`;
-        });
-        cell.addEventListener('mouseleave', () => {
-            const cap = document.getElementById('amCaption');
-            if (cap && _archiveFilter == null) cap.innerHTML = archiveCaption();
-        });
+function wireArchiveList(list) {
+    if (list._wired || !list.addEventListener) return;
+    list._wired = true;
+    const open = (el) => {
+        const thumb = el.querySelector('.history-thumb');
+        const rect = thumb && thumb.getBoundingClientRect ? thumb.getBoundingClientRect() : null;
+        loadHistoryItem(el.dataset.id, rect);
+    };
+    const mapCell = v => document.querySelector(`.am-cell[data-v="${v}"]`);
+    // 删除要点两下：第一下整行染上淡朱、× 换成带框的「删除」，再点才删；移开、点别处或 3 秒不动就复原。
+    // 手机上 × 常显、又挨着整行的点按区，一点就删太容易误删。删掉之后底栏还能撤销
+    const disarm = btn => {
+        if (!btn) return;
+        clearTimeout(btn._t);
+        if (!btn.classList.contains('arm')) return;
+        btn.classList.remove('arm');
+        btn.textContent = '';
+        btn.setAttribute('aria-label', '删除这条记录');
+        const row = btn.closest('.history-item');
+        if (row) row.classList.remove('arming');
+    };
+    list.addEventListener('click', (e) => {
+        const del = e.target && e.target.closest ? e.target.closest('.history-del') : null;
+        if (del) {
+            e.stopPropagation();
+            if (!del.classList.contains('arm')) {
+                list.querySelectorAll('.history-del.arm').forEach(disarm);
+                del.classList.add('arm');
+                del.textContent = '删除';
+                const row = del.closest('.history-item');
+                if (row) row.classList.add('arming');
+                del.setAttribute('aria-label', '再点一次，删除这条记录');
+                del._t = setTimeout(() => disarm(del), 3000);
+                return;
+            }
+            disarm(del);
+            deleteHistoryItem(del.dataset.id);
+            return;
+        }
+        const row = e.target && e.target.closest ? e.target.closest('.history-item') : null;
+        if (row) open(row);
     });
-    const clr = map.querySelector('#amClear');
-    if (clr) clr.addEventListener('click', () => { _archiveFilter = null; loadHistory({ quiet: true }); });
+    list.addEventListener('keydown', (e) => {
+        const el = e.target;
+        if (!el || !el.classList || !el.classList.contains('history-item') || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        open(el);
+    });
+    // 指到哪一条，方图上对应的格子就亮出来；离开时熄灭并复位删除确认态
+    list.addEventListener('mouseover', (e) => {
+        const row = e.target && e.target.closest ? e.target.closest('.history-item') : null;
+        if (!row || (e.relatedTarget && row.contains && row.contains(e.relatedTarget))) return;
+        const c = mapCell(row.dataset.v);
+        if (c) c.classList.add('hover');
+    });
+    list.addEventListener('mouseout', (e) => {
+        const row = e.target && e.target.closest ? e.target.closest('.history-item') : null;
+        if (!row || (e.relatedTarget && row.contains && row.contains(e.relatedTarget))) return;
+        const c = mapCell(row.dataset.v);
+        if (c) c.classList.remove('hover');
+        disarm(row.querySelector('.history-del.arm'));
+    });
+    list.addEventListener('focusout', (e) => {
+        if (e.target && e.target.classList && e.target.classList.contains('history-del')) disarm(e.target);
+    });
 }
 
 function renderArchiveList(history) {
     const list = document.getElementById('historyList');
+    if (!list) return;
+    wireArchiveList(list);
     if (history.length === 0) {
         list.innerHTML = `<div class="history-empty">
 <p>还没有起卦记录</p>
@@ -208,88 +327,38 @@ function renderArchiveList(history) {
         const zhi = item.hasChange && item.changeBinary ? lookupGua(item.changeBinary) : null;
         const time = d ? (g.label === '今天' || g.label === '昨天' ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}`) : '';
         const blank = !item.question || item.question === '心中所念';
-        return `<li class="history-item tl-row" data-id="${item.id || ''}" data-v="${historyValue(item)}" tabindex="0" role="button" aria-label="回看：${escHtml(item.question)}" style="--k:${Math.min(k++, 14)}">
+        const safeId = escHtml(item.id || '');
+        return `<li class="history-item tl-row" data-id="${safeId}" data-v="${historyValue(item)}" tabindex="0" role="button" aria-label="回看：${escHtml(item.question)}" style="--k:${Math.min(k++, 14)}">
 <span class="tl-time">${time}</span>
 <span class="history-thumb">${buildHexBars(hexLines, item.changingYaos || [])}</span>
 <span class="tl-main">
   <span class="history-q${blank ? ' blank' : ''}">${blank ? '没写问题' : escHtml(item.question)}</span>
-  <span class="history-gua"><b>${item.gua || ''}</b><span class="history-verdict v-${verdict}" aria-label="本卦${VERDICT_CN[verdict]}">${VERDICT_CN[verdict]}</span>${zhi ? `<span class="history-change">→ ${zhi[0]}</span>` : ''}</span>
+  <span class="history-gua"><b>${escHtml(item.gua || '')}</b><span class="history-verdict v-${verdict}" aria-label="本卦${VERDICT_CN[verdict]}">${VERDICT_CN[verdict]}</span>${zhi ? `<span class="history-change">→ ${escHtml(zhi[0])}</span>` : ''}</span>
 </span>
-<button class="history-del" data-id="${item.id || ''}" aria-label="删除这条记录"></button>
+<button class="history-del" data-id="${safeId}" aria-label="删除这条记录"></button>
 </li>`;
     }).join('')}</ol>
 </section>`).join('');
-
-    const open = (el) => {
-        const thumb = el.querySelector('.history-thumb');
-        const rect = thumb && thumb.getBoundingClientRect ? thumb.getBoundingClientRect() : null;
-        loadHistoryItem(el.dataset.id, rect);
-    };
-    const mapCell = v => document.querySelector(`.am-cell[data-v="${v}"]`);
-    list.querySelectorAll('.history-item').forEach(el => {
-        el.addEventListener('click', (e) => {
-            if (e.target.closest('.history-del')) return;
-            open(el);
-        });
-        el.addEventListener('keydown', (e) => {
-            if (e.target !== el || (e.key !== 'Enter' && e.key !== ' ')) return;
-            e.preventDefault();
-            open(el);
-        });
-        // 指到哪一条，方图上对应的格子就亮出来
-        el.addEventListener('mouseenter', () => { const c = mapCell(el.dataset.v); if (c) c.classList.add('hover'); });
-        el.addEventListener('mouseleave', () => { const c = mapCell(el.dataset.v); if (c) c.classList.remove('hover'); });
-    });
-    // 删除要点两下：第一下整行染上淡朱、× 换成带框的「删除」，再点才删；移开、点别处或 3 秒不动就复原。
-    // 手机上 × 常显、又挨着整行的点按区，一点就删太容易误删。删掉之后底栏还能撤销
-    const disarm = btn => {
-        clearTimeout(btn._t);
-        if (!btn.classList.contains('arm')) return;
-        btn.classList.remove('arm');
-        btn.textContent = '';
-        btn.setAttribute('aria-label', '删除这条记录');
-        const row = btn.closest('.history-item');
-        if (row) row.classList.remove('arming');
-    };
-    list.querySelectorAll('.history-del').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (!btn.classList.contains('arm')) {
-                list.querySelectorAll('.history-del.arm').forEach(disarm);
-                btn.classList.add('arm');
-                btn.textContent = '删除';
-                const row = btn.closest('.history-item');
-                if (row) row.classList.add('arming');
-                btn.setAttribute('aria-label', '再点一次，删除这条记录');
-                btn._t = setTimeout(() => disarm(btn), 3000);
-                return;
-            }
-            disarm(btn);
-            deleteHistoryItem(btn.dataset.id);
-        });
-        btn.addEventListener('blur', () => disarm(btn));
-        const row = btn.closest('.history-item');
-        if (row) row.addEventListener('mouseleave', () => disarm(btn));
-    });
 }
 
 // 上一次画牌册时的记录、筛选和日期；打开牌册时都没变就不重画（重画要把方图和时间线整个重排一遍，
 // 卦往方图里飞的动画得等它排完才能起步）
 let _archiveSig = '';
+let _archiveDataSig = '';
 function loadHistory(opts) {
     opts = opts || {};
-    const history = readHistorySafe();
+    const { history, raw } = readHistoryWithRaw();
     if (_archiveFilter != null && !history.some(h => historyValue(h) === _archiveFilter)) _archiveFilter = null;
     updateHistoryCount(history.length);
     const clearBtn = document.getElementById('clearHistoryBtn');
     if (clearBtn) clearBtn.disabled = !history.length;
     const panel = document.getElementById('historyPanel');
     if (panel && panel.classList) panel.classList.toggle('quiet', !!opts.quiet);
-    let raw = '';
-    try { raw = localStorage.getItem('divinationHistory') || ''; } catch (e) {}
-    const sig = `${_archiveFilter}|${new Date().toDateString()}|${raw}`;
+    const dataSig = `${new Date().toDateString()}|${raw}`;
+    const sig = `${_archiveFilter}|${dataSig}`;
     if (opts.reuse && sig === _archiveSig && document.getElementById('historyMap')?.childElementCount) return;
     _archiveSig = sig;
+    _archiveDataSig = dataSig;
     renderArchiveMap(history);
     renderArchiveList(history);
 }
@@ -300,6 +369,7 @@ function loadHistoryItem(id, fromRect) {
         showToast('卦还没起完，等它起完，或者点「跳过」，再来翻牌册');
         return;
     }
+    if (typeof _viewBusy !== 'undefined' && _viewBusy) return;
     const history = readHistorySafe();
     const item = history.find(h => h.id === id);
     if (!item) return;
@@ -342,7 +412,7 @@ function douseCell(hx, to, delay) {
 }
 
 function deleteHistoryItem(id) {
-    const el = document.querySelector('.history-item[data-id="' + id + '"]');
+    const el = Array.from(document.querySelectorAll('.history-item')).find(n => n.dataset && n.dataset.id === id) || null;
     if (el && el.classList.contains('deleting')) return;
 
     // 先同步落库，再做纯视觉退场：动画期间再删其它条目也不会索引错位
@@ -350,7 +420,12 @@ function deleteHistoryItem(id) {
     const idx = history.findIndex(h => h.id === id);
     if (idx !== -1) {
         const removed = history.splice(idx, 1)[0];
-        try { localStorage.setItem('divinationHistory', JSON.stringify(history)); } catch (e) {}
+        try {
+            localStorage.setItem('divinationHistory', JSON.stringify(history));
+        } catch (e) {
+            showToast('删除失败：浏览器存储受限，这条记录还在', 'error');
+            return;
+        }
         offerUndoDelete(removed, idx);
     }
     if (!el) { loadHistory(); return; }
@@ -425,6 +500,9 @@ function offerUndoDelete(item, idx) {
 async function clearHistory() {
     const yes = await showConfirm('清空后所有记录都会删除，方图也会全部熄灭，且无法恢复。确定要清空牌册吗？', '清空');
     if (yes) {
+        clearTimeout(offerUndoDelete._t);
+        const undoNote = document.querySelector('#historyPanel .undo-note');
+        if (undoNote) undoNote.classList.remove('on');
         try { localStorage.removeItem('divinationHistory'); } catch (e) {}
         _archiveFilter = null;
         // 方图从右下到左上逐格熄灭（和打开牌册时点亮的次序相反），时间线和统计同时收起，熄完再换成空牌册

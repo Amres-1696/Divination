@@ -48,10 +48,10 @@ function lunarYearDays(y) {
 }
 
 // 公历转农历：返回 { year, month, day, isLeap }，闰月时 isLeap 为 true、month 为该月数
-// 早于 1900-01-31（农历1900年正月初一）返回 null
+// 早于 1900-01-31（农历1900年正月初一）或超出历表范围（2100 年之后）返回 null
 function solarToLunar(y, m, d) {
     const offset = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1900, 0, 31)) / 86400000);
-    if (offset < 0) return null;
+    if (!Number.isFinite(offset) || offset < 0) return null;
     let year = 1900;
     let rest = offset;
     while (year < 2100) {
@@ -60,6 +60,7 @@ function solarToLunar(y, m, d) {
         rest -= days;
         year++;
     }
+    if (rest >= lunarYearDays(year)) return null;
     const leap = lunarLeapMonth(year);
     let month = 1, isLeap = false;
     while (month <= 12) {
@@ -73,6 +74,7 @@ function solarToLunar(y, m, d) {
             month++;
         }
     }
+    if (month > 12) return null;
     return { year, month, day: rest + 1, isLeap };
 }
 

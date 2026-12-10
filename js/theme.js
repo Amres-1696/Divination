@@ -28,38 +28,44 @@ async function returnToInquiry(opts) {
     if (_divineRunning) { showToast('卦还没起完，等它起完，或者点「跳过」'); return; }
     if (_viewBusy) return;
     _viewBusy = true;
-    if (typeof clearShareParams === 'function') clearShareParams();
-    // 还在往标题上落的问题不跟回首页
-    dropQuestionCarry();
-    const resultArea = document.getElementById('resultArea');
-    const page = resultArea.querySelector('.result');
-    const glyph = resultArea.querySelector('#resultGlyph');
-    let lifted = false;
-    if (page) {
-        // 之卦视图先切回本卦，飞回圆图的是本卦
-        const zb = resultArea.querySelector('#benBtn');
-        if (zb && resultArea.querySelector('.result-header.as-zhi')) zb.click();
-        if (glyph && typeof Cosmos !== 'undefined') {
-            const rect = glyph.getBoundingClientRect();
-            lifted = Cosmos.lift(Number(glyph.dataset.v), rect);
-            if (lifted) glyph.style.visibility = 'hidden';
+    try {
+        if (typeof clearShareParams === 'function') clearShareParams();
+        // 还在往标题上落的问题不跟回首页
+        dropQuestionCarry();
+        const resultArea = document.getElementById('resultArea');
+        const page = resultArea.querySelector('.result');
+        const glyph = resultArea.querySelector('#resultGlyph');
+        let lifted = false;
+        if (page) {
+            // 之卦视图先切回本卦，飞回圆图的是本卦
+            const zb = resultArea.querySelector('#benBtn');
+            if (zb && resultArea.querySelector('.result-header.as-zhi')) zb.click();
+            if (glyph && typeof Cosmos !== 'undefined') {
+                const rect = glyph.getBoundingClientRect();
+                const inView = rect.width > 0 && rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+                if (inView) {
+                    lifted = Cosmos.lift(Number(glyph.dataset.v), rect);
+                    if (lifted) glyph.style.visibility = 'hidden';
+                }
+            }
+            page.classList.add('leaving');
+            await sleep(lifted ? 340 : 180);
         }
-        page.classList.add('leaving');
-        await sleep(340);
+        window.scrollTo({ top: 0 });
+        resultArea.innerHTML = '';
+        setPageView('home');
+        if (typeof Cosmos !== 'undefined') Cosmos.toCircle();
+        playHomeEnter(lifted ? 650 : 150);
+        flipToNumbers(false, { quiet: true });
+        const q = document.getElementById('question');
+        if (q) {
+            if (opts.clear) { q.value = ''; q.dispatchEvent(new Event('input')); }
+            // 只在有鼠标的设备上自动聚焦：触屏上一聚焦就弹出键盘，把刚落回来的圆图挡住
+            if (window.matchMedia && window.matchMedia('(hover: hover)').matches) q.focus({ preventScroll: true });
+        }
+    } finally {
+        _viewBusy = false;
     }
-    window.scrollTo({ top: 0 });
-    resultArea.innerHTML = '';
-    setPageView('home');
-    if (typeof Cosmos !== 'undefined') Cosmos.toCircle();
-    playHomeEnter(lifted ? 650 : 150);
-    flipToNumbers(false, { quiet: true });
-    const q = document.getElementById('question');
-    if (q) {
-        if (opts.clear) { q.value = ''; q.dispatchEvent(new Event('input')); }
-        // 只在有鼠标的设备上自动聚焦：触屏上一聚焦就弹出键盘，把刚落回来的圆图挡住
-        if (window.matchMedia && window.matchMedia('(hover: hover)').matches) q.focus({ preventScroll: true });
-    }
-    _viewBusy = false;
 }
 
 // ---------- 所问：问题从输入框升到顶栏正中，仪式期间一直挂着，结果出来时落成「所问」大标题 ----------
@@ -76,16 +82,17 @@ function carryQuestion(question) {
     const text = carry.querySelector('b');
     text.textContent = question;
     document.body.appendChild(carry);
-    // 停在顶栏正中
-    const hr = head.getBoundingClientRect(), cr = carry.getBoundingClientRect();
+    // 集中量完所有几何与字号，再统一写样式和起动画，避免读写交替触发布局抖动
+    const hr = head.getBoundingClientRect();
+    const ir = input.getBoundingClientRect();
+    const cr = carry.getBoundingClientRect();
+    const br = text.getBoundingClientRect();
+    const s = parseFloat(getComputedStyle(input).fontSize) / parseFloat(getComputedStyle(text).fontSize);
     const L = hr.left + (hr.width - cr.width) / 2, T = hr.top + (hr.height - cr.height) / 2;
+    const bx = (br.left - cr.left) + br.width / 2, by = (br.top - cr.top) + br.height / 2;
+    const tx = ir.left + ir.width / 2 - L - s * bx, ty = ir.top + ir.height / 2 - T - s * by;
     carry.style.left = `${L}px`;
     carry.style.top = `${T}px`;
-    // 起点：输入框里那行字（居中、21px）
-    const ir = input.getBoundingClientRect(), br = text.getBoundingClientRect();
-    const s = parseFloat(getComputedStyle(input).fontSize) / parseFloat(getComputedStyle(text).fontSize);
-    const bx = br.left + br.width / 2 - L, by = br.top + br.height / 2 - T;
-    const tx = ir.left + ir.width / 2 - L - s * bx, ty = ir.top + ir.height / 2 - T - s * by;
     input.style.color = 'transparent';
     carry.animate([{ transform: `translate(${tx}px, ${ty}px) scale(${s.toFixed(3)})` }, { transform: 'none' }],
         { duration: 980, delay: 60, easing: 'cubic-bezier(.6, 0, .2, 1)', fill: 'backwards' });
@@ -118,13 +125,15 @@ function landQuestion(box) {
     carry.getAnimations({ subtree: true }).forEach(a => a.finish());
     box.classList.add('carried');
     const text = carry.querySelector('b');
+    // 先把所有样式和尺寸一次量完，再改折行宽度并起动画，免得二次回流
     const s = parseFloat(getComputedStyle(h1).fontSize) / parseFloat(getComputedStyle(text).fontSize);
     const hr = h1.getBoundingClientRect();
+    const cr = carry.getBoundingClientRect();
+    const br = text.getBoundingClientRect();
+    const tx = hr.left - cr.left - s * (br.left - cr.left), ty = hr.top - cr.top - s * (br.top - cr.top);
     // 按标题的宽度折行（同一字体、按比例缩放），落地时和页面上的标题一行对一行
     text.classList.add('wrap');
     text.style.width = `${hr.width / s}px`;
-    const cr = carry.getBoundingClientRect(), br = text.getBoundingClientRect();
-    const tx = hr.left - cr.left - s * (br.left - cr.left), ty = hr.top - cr.top - s * (br.top - cr.top);
     carry.querySelector('i').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' });
     const fly = carry.animate([{ transform: 'none' }, { transform: `translate(${tx}px, ${ty}px) scale(${s.toFixed(3)})` }],
         { duration: 820, delay: 120, easing: 'cubic-bezier(.5, 0, .2, 1)', fill: 'forwards' });
@@ -160,24 +169,30 @@ function bezierTimeAt(x1, y1, x2, y2, progress) {
     return at(x1, x2, (lo + hi) / 2);
 }
 function unrollSettings(panel, tag, open) {
-    if (panel._rod) panel._rod.remove();
+    if (panel._rod) { panel._rod.remove(); panel._rod = null; }
     panel.classList.add('morphing', 'unrolling');
     const groups = Array.from(panel.querySelectorAll('.settings-group')).filter(g => !g.hidden);
     [panel, ...panel.children, ...groups].forEach(cancelScripted);
     tugTag(tag, 16);
     const p = panel.getBoundingClientRect(), t = tag.getBoundingClientRect();
-    const H = p.height;
-    // 轴：一根细杆，两头各有一个轴头
+    const groupRects = open ? groups.map(g => g.getBoundingClientRect()) : [];
+    // 轴：一根细杆，两头各有一个轴头；固定宽高后只动 GPU 合成的 transform，不触发布局
     const rod = document.createElement('div');
     rod.className = 'scroll-rod';
+    const fullW = Math.max(1, p.width);
+    rod.style.left = p.left + 'px';
+    rod.style.top = '0px';
+    rod.style.width = fullW + 'px';
+    rod.style.transformOrigin = 'left center';
     document.body.appendChild(rod);
     panel._rod = rod;
     // 三个位置：卷在挂签底下（挂签那么宽）→ 撑开到整页宽 → 走到页底
     const y0 = Math.max(p.top, t.bottom), y1 = y0, y2 = p.bottom;
-    const at = (x, w, y) => ({ left: x + 'px', width: w + 'px', top: y + 'px' });
+    const at = (dx, sx, y) => ({ transform: `translate3d(${dx.toFixed(2)}px, ${y.toFixed(2)}px, 0) scaleX(${sx.toFixed(4)})` });
     const clip = (l, r, y) => ({ clipPath: 'inset(0px ' + r + 'px ' + Math.max(0, p.bottom - y) + 'px ' + l + 'px)' });
     const tl = Math.max(0, t.left - p.left), tr = Math.max(0, p.right - t.right);
-    const rodAt = [at(p.left + tl, p.width - tl - tr, y0), at(p.left, p.width, y1), at(p.left, p.width, y2)];
+    const tagScale = Math.max(0.01, (p.width - tl - tr) / fullW);
+    const rodAt = [at(tl, tagScale, y0), at(0, 1, y1), at(0, 1, y2)];
     const paperAt = [clip(tl, tr, y0), clip(0, 0, y1), clip(0, 0, y2)];
     const frames = (list, offsets, eases) => list.map((k, i) => ({ ...k, offset: offsets[i], easing: eases[i] || 'linear' }));
     let paper;
@@ -193,8 +208,8 @@ function unrollSettings(panel, tag, open) {
             const prog = (y - y1) / Math.max(1, y2 - y1);
             return prog <= 0 ? tA : prog >= 1 ? ROD_OPEN.ms : tA + tB * bezierTimeAt(bx1, by1, bx2, by2, prog);
         };
-        groups.forEach(g => {
-            const r = g.getBoundingClientRect();
+        groups.forEach((g, idx) => {
+            const r = groupRects[idx];
             g.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
                 { duration: 420, delay: when(r.top + 14) + 30, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'backwards' });
             try {
@@ -227,7 +242,12 @@ function unrollSettings(panel, tag, open) {
         }
     };
     paper.onfinish = settle;
-    paper.oncancel = () => { if (panel._rod === rod) { rod.remove(); panel._rod = null; panel.classList.remove('unrolling'); } };
+    paper.oncancel = () => {
+        if (panel._rod !== rod) return;
+        rod.remove();
+        panel._rod = null;
+        panel.classList.remove('morphing', 'unrolling');
+    };
 }
 
 // ---------- 牌册：抽到过的卦飞进方图 ----------
@@ -328,13 +348,15 @@ function archiveFlight(panel, tag, open) {
     layer.className = 'archive-flyers';
     const flights = [];
     // 先把要量的全量完（位置、亮度），再统一改样式：边量边改会让每一卦都触发一次重新排版
+    const offscreenCells = [];
     const plan = targets.map(({ v, el, cell }) => {
         if (!el) return null;
         const t = el.getBoundingClientRect();
-        if (!seen(cell.getBoundingClientRect())) { cell.classList.add('am-still'); return null; }
+        if (!seen(cell.getBoundingClientRect())) { offscreenCells.push(cell); return null; }
         const cg = ring && ring[63 - v];
         return { v, el, t, cg, cr: cg ? cg.getBoundingClientRect() : null, cw: cg ? cg.offsetWidth : 0, endOp: Number(getComputedStyle(el).opacity) || 1 };
     }).filter(Boolean);
+    offscreenCells.forEach(cell => cell.classList.add('am-still'));
     plan.forEach(({ v, t, cg, cr, cw, endOp }) => {
         let sx, sy, scale, rot, op;
         if (cg) {
@@ -590,48 +612,72 @@ function initFrameScroll() {
     if (!track) return;
     const thumb = track.querySelector('i');
     const doc = document.documentElement;
-    let raf = 0, drag = null;
-    const metrics = () => {
+    let raf = 0, drag = null, dragRaf = 0, dragY = 0;
+    let cached = null, lastH = -1;
+    const measure = () => {
         const vh = window.innerHeight, sh = doc.scrollHeight, th = track.clientHeight;
-        const h = Math.max(36, th * vh / sh);
-        return { vh, sh, th, h, max: th - h, range: sh - vh };
+        const h = Math.max(36, th * vh / Math.max(1, sh));
+        cached = { vh, sh, th, h, max: Math.max(0, th - h), range: Math.max(0, sh - vh) };
+        return cached;
     };
     const update = () => {
         raf = 0;
-        const m = metrics();
+        const m = cached || measure();
         if (m.range <= 2 || document.body.classList.contains('dialog-open')) { track.classList.remove('on'); return; }
         track.classList.add('on');
-        thumb.style.height = m.h + 'px';
+        const hPx = Math.round(m.h * 10) / 10;
+        if (hPx !== lastH) {
+            lastH = hPx;
+            thumb.style.height = hPx + 'px';
+        }
         thumb.style.transform = `translateY(${(m.max * Math.min(1, window.scrollY / m.range)).toFixed(1)}px)`;
     };
     const req = () => { if (!raf) raf = requestAnimationFrame(update); };
+    const remeasure = () => { cached = null; req(); };
     window.addEventListener('scroll', req, { passive: true });
-    window.addEventListener('resize', req);
-    if (window.ResizeObserver) new ResizeObserver(req).observe(document.body);
-    new MutationObserver(req).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('resize', remeasure);
+    if (window.ResizeObserver) new ResizeObserver(remeasure).observe(document.body);
+    new MutationObserver(remeasure).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
-    thumb.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        thumb.setPointerCapture(e.pointerId);
-        drag = { y: e.clientY, s: window.scrollY };
-        track.classList.add('drag');
-    });
-    thumb.addEventListener('pointermove', e => {
-        if (!drag) return;
-        const m = metrics();
-        window.scrollTo(0, drag.s + (e.clientY - drag.y) * (m.range / Math.max(1, m.max)));
-    });
-    const end = () => { drag = null; track.classList.remove('drag'); };
-    thumb.addEventListener('pointerup', end);
-    thumb.addEventListener('pointercancel', end);
-    // 点在线上别处：滚到对应位置
-    track.addEventListener('pointerdown', e => {
-        if (e.target !== track) return;
-        const r = track.getBoundingClientRect(), m = metrics();
-        const frac = Math.min(1, Math.max(0, (e.clientY - r.top - m.h / 2) / Math.max(1, m.max)));
-        window.scrollTo({ top: frac * m.range, behavior: 'smooth' });
-    });
+    const isCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    if (isCoarse) {
+        track.style.pointerEvents = 'none';
+    } else {
+        thumb.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            thumb.setPointerCapture(e.pointerId);
+            const m = measure();
+            drag = { y: e.clientY, s: window.scrollY, ratio: m.range / Math.max(1, m.max) };
+            track.classList.add('drag');
+        });
+        thumb.addEventListener('pointermove', e => {
+            if (!drag) return;
+            dragY = e.clientY;
+            if (!dragRaf) {
+                dragRaf = requestAnimationFrame(() => {
+                    dragRaf = 0;
+                    if (!drag) return;
+                    window.scrollTo(0, drag.s + (dragY - drag.y) * drag.ratio);
+                });
+            }
+        });
+        const end = () => {
+            drag = null;
+            if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+            track.classList.remove('drag');
+        };
+        thumb.addEventListener('pointerup', end);
+        thumb.addEventListener('pointercancel', end);
+        // 点在线上别处：滚到对应位置
+        track.addEventListener('pointerdown', e => {
+            if (e.target !== track) return;
+            const r = track.getBoundingClientRect(), m = cached || measure();
+            const frac = Math.min(1, Math.max(0, (e.clientY - r.top - m.h / 2) / Math.max(1, m.max)));
+            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            window.scrollTo({ top: frac * m.range, behavior: reduce ? 'auto' : 'smooth' });
+        });
+    }
     update();
 }
 
@@ -643,22 +689,24 @@ function initTermTips() {
     tip.id = 'termTip';
     tip.setAttribute('role', 'tooltip');
     document.body.appendChild(tip);
-    let cur = null, pressed = 0, wasOpen = false;
+    let cur = null, pressed = 0, wasOpen = false, lastPointerType = '';
     const show = el => {
         const body = el.dataset.tip;
         if (!body) return;
+        if (cur && cur !== el) cur.removeAttribute('aria-describedby');
         cur = el;
         tip.innerHTML = '<b></b>';
         tip.firstChild.textContent = el.dataset.tipTitle || el.textContent.trim();
         tip.appendChild(document.createTextNode(body));
         el.setAttribute('aria-describedby', 'termTip');
-        // 摆在词的上方居中，贴边就往里收；上面放不下就放到下面。
+        // 摆在词的上方居中，贴边就往里收；上面放不下就放到下面，并夹在视口上下界内。
         // 先挪回左上角再量：留在上次的位置（比如贴着右边）量，宽度会被右边挤窄
         tip.style.left = '0px';
         tip.style.top = '0px';
         const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-        const left = Math.min(Math.max(16, r.left + r.width / 2 - w / 2), window.innerWidth - w - 16);
-        const top = r.top - h - 10 < 12 ? r.bottom + 10 : r.top - h - 10;
+        const left = Math.max(16, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 16));
+        let top = r.top - h - 10 < 12 ? r.bottom + 10 : r.top - h - 10;
+        top = Math.max(12, Math.min(top, window.innerHeight - h - 12));
         tip.style.left = left + 'px';
         tip.style.top = top + 'px';
         tip.classList.add('on');
@@ -676,17 +724,42 @@ function initTermTips() {
         if (e.pointerType === 'mouse' && cur && termOf(e) === cur && !cur.contains(e.relatedTarget)) hide();
     });
     // 键盘：Tab 到词上就出；手指点按时也会聚焦，那由下面的点按来管
-    document.addEventListener('pointerdown', e => { pressed = Date.now(); wasOpen = !!cur && termOf(e) === cur; });
+    document.addEventListener('pointerdown', e => {
+        lastPointerType = e.pointerType || '';
+        pressed = Date.now();
+        wasOpen = !!cur && termOf(e) === cur;
+    });
     document.addEventListener('focusin', e => { if (termOf(e) && Date.now() - pressed > 400) show(termOf(e)); });
     document.addEventListener('focusout', e => { if (termOf(e) === cur) hide(); });
     // 点按：点词开 / 再点收，点别处收；鼠标点一下不收（本来就是移上去显示的）。
-    // 「再点」看的是按下那一刻浮窗开没开：点按时聚焦可能已经先把它打开了
+    // 用 pointerdown 记下的 lastPointerType（click 上的 e.pointerType 在旧 Safari/Firefox 或键盘回车时不可靠）
     document.addEventListener('click', e => {
         const el = termOf(e);
+        const viaPointer = Date.now() - pressed < 500;
+        const ptype = viaPointer ? lastPointerType : '';
+        lastPointerType = '';
         if (!el) { hide(); return; }
-        if (wasOpen && e.pointerType !== 'mouse') hide(); else show(el);
+        if (!viaPointer) {
+            if (cur === el) hide(); else show(el);
+            return;
+        }
+        if (ptype === 'mouse') show(el);
+        else if (wasOpen) hide();
+        else show(el);
     });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            if (cur) { hide(); e.stopImmediatePropagation(); }
+            return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+            const el = termOf(e);
+            if (el && el.tagName !== 'BUTTON' && el.tagName !== 'A') {
+                e.preventDefault();
+                if (cur === el) hide(); else show(el);
+            }
+        }
+    });
     window.addEventListener('scroll', hide, { passive: true });
     document.addEventListener('scroll', hide, { passive: true, capture: true });
 }
@@ -696,7 +769,13 @@ document.addEventListener('DOMContentLoaded', () => {
     initTermTips();
     initFrameScroll();
     markFrameNow();
-    setInterval(() => markFrameNow(), 60 * 1000);
+    setInterval(() => {
+        if (document.hidden || window.innerWidth <= 768) return;
+        markFrameNow();
+    }, 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && window.innerWidth > 768) markFrameNow();
+    });
     if (typeof Cosmos !== 'undefined') { Cosmos.init(); Cosmos.intro(); }
     playHomeEnter(500);
     // 顶栏挂签的入场动画播完就撤掉 intro，之后记录数变化不再重播
@@ -724,7 +803,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.closest('.mh-switch')) openMethodSettings();
     });
     const daily = document.getElementById('dailyGua');
-    daily.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); daily.click(); } });
+    if (daily) daily.addEventListener('keydown', e => {
+        if (e.target && e.target.closest && e.target.closest('.term')) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); daily.click(); }
+    });
     // 首页的起卦方式只留 methodHint 那一行文字，分段切换控件放在设置里
     enhanceMethodList(document.getElementById('settingMethod'));
     enhanceMethodSelect(document.getElementById('settingRitual'));

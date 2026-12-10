@@ -884,3 +884,86 @@ test('number casting validates each field the same way and ignores a second pres
     assert.match(src, /Date\.now\(\) - _numbersFlippedAt < NUMBER_FLIP_MS/);
     assert.match(src, /renderResult\([^\n]*\);\n\s*if \(nums\) \['numA', 'numB'\]/);
 });
+
+test('solarToLunar rejects NaN and out-of-range dates past 2100 instead of returning month 13', () => {
+    const f = fixture();
+    assert.equal(f.run('solarToLunar(NaN, 1, 1)'), null);
+    assert.equal(f.run('solarToLunar(2101, 1, 29)'), null);
+    assert.equal(f.run('solarToLunar(2102, 6, 1)'), null);
+    assert.equal(f.run('solarToLunar(1900, 1, 30)'), null);
+    const valid = JSON.parse(f.run('JSON.stringify(solarToLunar(2100, 12, 31))'));
+    assert.ok(valid && valid.month >= 1 && valid.month <= 12);
+});
+
+test('saveBazi rejects scientific notation and decimals instead of corrupting year/day', () => {
+    const f = fixture();
+    f.byId('baziYear').value = '2e3';
+    f.byId('baziMonth').value = '5';
+    f.byId('baziDay').value = '15';
+    f.byId('baziHour').value = '3';
+    f.run('saveBazi()');
+    assert.equal(f.run('loadSettings().bazi'), null);
+    f.byId('baziYear').value = '1990.9';
+    f.run('saveBazi()');
+    assert.equal(f.run('loadSettings().bazi'), null);
+    f.byId('baziYear').value = '1990';
+    f.run('saveBazi()');
+    assert.equal(f.run('loadSettings().bazi.year'), 1990);
+});
+
+test('fillPrompt ignores prototype keys and shared readings never auto-trigger AI', () => {
+    const f = fixture();
+    assert.equal(f.run(`fillPrompt('{toString}|{constructor}|{question}', { question: '测' })`), '{toString}|{constructor}|测');
+    configureAi(f, 'settings.ai.autoRun = true;');
+    let fetched = 0;
+    f.context.fetch = () => { fetched++; throw new Error('should not fetch'); };
+    f.run(`renderResult(gua, lines, change, '测', '111111', null, null, { method: 'coin', shared: true })`);
+    assert.equal(fetched, 0);
+});
+
+test('showConfirm is re-entrant and cancels an earlier prompt instead of confirming twice', async () => {
+    const f = fixture();
+    const p1 = f.run(`showConfirm('第一条')`);
+    const p2 = f.run(`showConfirm('第二条')`);
+    assert.equal(await p1, false);
+    await f.byId('confirmYes').fire('click');
+    assert.equal(await p2, true);
+});
+
+test('parseShareLink rejects impossible dates and adminStats bounds current window to now', () => {
+    const f = fixture();
+    f.context.URLSearchParams = URLSearchParams;
+    assert.equal(f.run(`parseShareLink('?y=777777&d=99999999').date`), '');
+    assert.equal(f.run(`parseShareLink('?y=777777&d=20260230').date`), '');
+    assert.equal(f.run(`parseShareLink('?y=777777&d=20260228').date`), '2026/2/28');
+    const { buildStats } = require(path.join(ROOT, 'cloudfunctions/adminStats/stats.js'));
+    const now = Date.parse('2026-06-10T15:59:59Z'); // 23:59:59 Beijing
+    const visits = [
+        { created_at: now - 1000, visitor: 'a', source: '', ua: 'Mozilla/5.0' },
+        { created_at: now + 5000, visitor: 'b', source: '', ua: 'Mozilla/5.0' }, // post-midnight future row
+    ];
+    const out = buildStats({ visits, readings: [], days: 7, now, allTime: { visits: 2, readings: 0 } });
+    const sumDaily = out.daily.reduce((s, d) => s + d.visits, 0);
+    assert.equal(out.total.visits, 1);
+    assert.equal(sumDaily, out.total.visits);
+});
+
+test('aborting a coin ritual during actUnfold does not leak a global keydown listener', async () => {
+    const f = fixture();
+    const before = (f.documentEvents.get('keydown') || []).length;
+    const done = f.run(`(()=>{
+        const r = new HexRitual(document.getElementById('resultArea'), gua, lines, change, 'coin', 'full');
+        r.buildStage();
+        const p = r.actUnfold().then(() => r.actCast());
+        r.abort();
+        return p;
+    })()`);
+    // Flush any pending sleep timers created by actUnfold
+    for (let i = 0; i < 6 && f.timers.size; i++) {
+        for (const id of [...f.timers.keys()]) f.fireTimer(id);
+        await Promise.resolve();
+    }
+    await done;
+    const after = (f.documentEvents.get('keydown') || []).length;
+    assert.equal(after, before);
+});

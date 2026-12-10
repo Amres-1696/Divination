@@ -12,19 +12,42 @@ const DEFAULT_SETTINGS = {
     ai: DEFAULT_AI
 };
 
+let _settingsCacheRaw = undefined;
+let _settingsCacheVal = null;
+
+function cloneSettings(s) {
+    return {
+        ...s,
+        bazi: s.bazi ? { ...s.bazi } : null,
+        ai: {
+            ...s.ai,
+            profiles: Array.isArray(s.ai && s.ai.profiles)
+                ? s.ai.profiles.map(p => ({ ...p }))
+                : []
+        }
+    };
+}
+
 function loadSettings() {
     try {
         const raw = localStorage.getItem('tianyan_settings');
         if (raw) {
+            if (raw === _settingsCacheRaw && _settingsCacheVal) {
+                return cloneSettings(_settingsCacheVal);
+            }
             const parsed = JSON.parse(raw);
             const merged = { ...DEFAULT_SETTINGS, ...parsed };
             if (!METHODS[merged.method]) merged.method = 'coin';
             // ai 子对象深合并：老配置缺字段时用默认补齐，避免 undefined
             merged.ai = { ...DEFAULT_AI, ...(parsed.ai || {}) };
             ensureAiProfiles(merged.ai);
-            return merged;
+            _settingsCacheRaw = raw;
+            _settingsCacheVal = merged;
+            return cloneSettings(merged);
         }
     } catch(e) {}
+    _settingsCacheRaw = undefined;
+    _settingsCacheVal = null;
     return { ...DEFAULT_SETTINGS, ai: ensureAiProfiles({ ...DEFAULT_AI }) };
 }
 
@@ -47,30 +70,54 @@ function saveSetting(key, value) {
 }
 
 function saveBazi() {
-    const year = document.getElementById('baziYear').value;
-    const month = document.getElementById('baziMonth').value;
-    const day = document.getElementById('baziDay').value;
-    const hour = document.getElementById('baziHour').value;
+    const yearStr = String(document.getElementById('baziYear').value || '').trim();
+    const monthStr = String(document.getElementById('baziMonth').value || '').trim();
+    const dayStr = String(document.getElementById('baziDay').value || '').trim();
+    const hourStr = String(document.getElementById('baziHour').value || '').trim();
     const status = document.getElementById('baziStatus');
 
-    if (!year || !month || !day || hour === '') {
+    if (!yearStr || !monthStr || !dayStr || hourStr === '') {
         status.textContent = '年、月、日和时辰都要填';
         status.className = 'bazi-status error';
         return;
     }
+    if (!/^\d+$/.test(yearStr)) {
+        status.textContent = '年份要填 1900 到 2100 之间的整数';
+        status.className = 'bazi-status error';
+        return;
+    }
+    const year = parseInt(yearStr, 10);
     if (year < 1900 || year > 2100) {
         status.textContent = '年份要在 1900 到 2100 之间';
         status.className = 'bazi-status error';
         return;
     }
-    const maxDay = new Date(parseInt(year), parseInt(month), 0).getDate();
+    const month = /^\d+$/.test(monthStr) ? parseInt(monthStr, 10) : NaN;
+    if (!(month >= 1 && month <= 12)) {
+        status.textContent = '月份要在 1 到 12 之间';
+        status.className = 'bazi-status error';
+        return;
+    }
+    if (!/^\d+$/.test(dayStr)) {
+        status.textContent = '日期要填整数';
+        status.className = 'bazi-status error';
+        return;
+    }
+    const day = parseInt(dayStr, 10);
+    const maxDay = new Date(year, month, 0).getDate();
     if (day < 1 || day > maxDay) {
         status.textContent = `${month}月只有${maxDay}天`;
         status.className = 'bazi-status error';
         return;
     }
+    const hour = /^\d+$/.test(hourStr) ? parseInt(hourStr, 10) : NaN;
+    if (!(hour >= 0 && hour <= 12)) {
+        status.textContent = '请选择正确的时辰';
+        status.className = 'bazi-status error';
+        return;
+    }
 
-    const bazi = { year: parseInt(year), month: parseInt(month), day: parseInt(day), hour: parseInt(hour) };
+    const bazi = { year, month, day, hour };
     const settings = loadSettings();
     settings.bazi = bazi;
     if (!saveSettings(settings)) {
@@ -147,10 +194,16 @@ function openBaziSettings() {
     const group = document.getElementById('baziSettings');
     if (!group || group.hidden) return;
     const scroller = group.closest('.settings-content');
-    // 生辰组不在视野里（上次滚到了下面，或者底部露不全）时滚到它的顶上
-    if (scroller && (group.offsetTop < scroller.scrollTop || group.offsetTop + group.offsetHeight > scroller.scrollTop + scroller.clientHeight)) {
-        scroller.scrollTop = group.offsetTop - 8;
-    }
+    // 生辰组不在视野里（上次滚到了下面，或者底部露不全，或者刚从 0 高度展开）时滚到它的顶上
+    const scrollInto = () => {
+        if (!scroller || group.hidden) return;
+        const h = Math.max(group.offsetHeight || 0, group.scrollHeight || 0);
+        if (group.offsetTop < scroller.scrollTop || group.offsetTop + h > scroller.scrollTop + scroller.clientHeight) {
+            scroller.scrollTop = Math.max(0, group.offsetTop - 8);
+        }
+    };
+    scrollInto();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(scrollInto);
     group.classList.remove('beckon');
     group.offsetWidth;
     group.classList.add('beckon');
@@ -179,6 +232,9 @@ function updateBaziSaveState() {
     } else if (saved) {
         status.textContent = `改动还没保存（现在存的是 ${baziSummary(saved)}）`;
         status.className = 'bazi-status dirty';
+    } else {
+        status.textContent = '';
+        status.className = 'bazi-status';
     }
 }
 
@@ -299,21 +355,83 @@ function parkPanelLater(panel) {
     panel._parkT = window.setTimeout(park, 900);
 }
 
+function attachPanelFocusTrap(panel) {
+    if (!panel || panel._trapKey || !panel.addEventListener) return;
+    panel._trapKey = e => {
+        if (e.key !== 'Tab' || !panel.classList.contains('show')) return;
+        const nodes = Array.from(panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+            .filter(el => !el.hidden && !(el.closest && (el.closest('[hidden]') || el.closest('[inert]'))) && (el.offsetParent !== null || el === document.activeElement));
+        if (!nodes.length) return;
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        const inside = panel.contains ? panel.contains(document.activeElement) : true;
+        if (e.shiftKey) {
+            if (document.activeElement === first || !inside) { e.preventDefault(); last.focus(); }
+        } else {
+            if (document.activeElement === last || !inside) { e.preventDefault(); first.focus(); }
+        }
+    };
+    panel.addEventListener('keydown', panel._trapKey);
+}
+
+function detachPanelFocusTrap(panel) {
+    if (!panel || !panel._trapKey) return;
+    if (panel.removeEventListener) panel.removeEventListener('keydown', panel._trapKey);
+    panel._trapKey = null;
+}
+
+function cleanupPeerPanel(peerPanel) {
+    clearTimeout(peerPanel._focusTimer);
+    peerPanel._focusTimer = null;
+    detachPanelFocusTrap(peerPanel);
+    if (peerPanel.id === 'historyPanel') {
+        clearTimeout(peerPanel._flightTimer);
+        peerPanel._flightTimer = null;
+        if (peerPanel._flyers) { peerPanel._flyers.remove(); peerPanel._flyers = null; }
+        if (Array.isArray(peerPanel._slots)) {
+            peerPanel._slots.forEach(s => { if (s && typeof s.back === 'function') s.back(); });
+            peerPanel._slots = [];
+        }
+        peerPanel.classList.remove('morphing', 'flying', 'flown');
+        if (peerPanel.querySelectorAll) peerPanel.querySelectorAll('.am-still').forEach(c => c.classList.remove('am-still'));
+        if (peerPanel.getAnimations) peerPanel.getAnimations().forEach(a => a.cancel());
+    } else if (peerPanel.id === 'settingsPanel') {
+        if (peerPanel._rod) { peerPanel._rod.remove(); peerPanel._rod = null; }
+        const groups = peerPanel.querySelectorAll ? Array.from(peerPanel.querySelectorAll('.settings-group')) : [];
+        [peerPanel, ...Array.from(peerPanel.children || []), ...groups].forEach(el => {
+            if (el && el.getAnimations) el.getAnimations().forEach(a => a.cancel());
+        });
+        peerPanel.classList.remove('morphing', 'unrolling', 'unrolled');
+    }
+}
+
 function setFloatingPanelState(panelId, overlayId, shouldOpen) {
     const panel = document.getElementById(panelId);
     const overlay = document.getElementById(overlayId);
     if (!panel || !overlay) return false;
 
+    const wasOpen = panel.classList.contains('show');
+    clearTimeout(panel._focusTimer);
+    panel._focusTimer = null;
+
+    let inheritedOpener = null;
     if (shouldOpen) {
         const peerPanelId = panelId === 'settingsPanel' ? 'historyPanel' : 'settingsPanel';
         const peerOverlayId = overlayId === 'settingsOverlay' ? 'historyOverlay' : 'settingsOverlay';
         const peerPanel = document.getElementById(peerPanelId);
         const peerOverlay = document.getElementById(peerOverlayId);
         if (peerPanel) {
+            const peerWasOpen = peerPanel.classList.contains('show');
+            if (peerWasOpen) {
+                if (peerPanel._opener && (!peerPanel.contains || peerPanel.contains(document.activeElement))) {
+                    inheritedOpener = peerPanel._opener;
+                }
+                peerPanel._opener = null;
+                cleanupPeerPanel(peerPanel);
+                parkPanelLater(peerPanel);
+            }
             // 设置被牌册直接顶掉时，首页那一行攒着的换新也要放出来
             const hint = peerPanelId === 'settingsPanel' && document.getElementById('methodHint');
             if (hint && hint._swapLater) window.setTimeout(() => playMethodHintSwap(hint), 560);
-            if (peerPanel.classList.contains('show')) parkPanelLater(peerPanel);
             peerPanel.classList.remove('show');
             peerPanel.setAttribute('aria-hidden', 'true');
         }
@@ -321,31 +439,64 @@ function setFloatingPanelState(panelId, overlayId, shouldOpen) {
             peerOverlay.classList.remove('show');
             peerOverlay.setAttribute('aria-hidden', 'true');
         }
+        if (!wasOpen) {
+            panel._opener = inheritedOpener || (typeof document !== 'undefined' ? document.activeElement : null);
+        }
     }
 
     // 设置关着时整个不参与排版和绘制（光生辰转盘就有两千多个节点）；收起的动画放完再停。
     // 牌册不停：它内容不多，而且一直排好版，打开时卦才能立刻往方图里飞
-    if (shouldOpen) { clearTimeout(panel._parkT); panel.classList.remove('parked'); }
-    else if (panel.classList.contains('show')) parkPanelLater(panel);
+    if (shouldOpen) {
+        clearTimeout(panel._parkT);
+        panel.classList.remove('parked');
+        if (panelId === 'settingsPanel' && typeof window._initInstrumentsOnce === 'function') {
+            window._initInstrumentsOnce();
+        }
+    } else if (wasOpen) {
+        parkPanelLater(panel);
+    }
 
     // 页面从顶栏挂签里展开、收回（theme.js 提供；没有它时照旧直接开合）。
     // 打开时先挂上 show 再开始量尺寸：面板从隐藏变可见要把里面每个元素的样式重算一遍，
     // 和 morphing 那几个类放在同一次重算里，不用算两遍
-    const morph = typeof morphPanelFromTag === 'function' && panel.classList.contains('show') !== shouldOpen;
+    const morph = typeof morphPanelFromTag === 'function' && wasOpen !== shouldOpen;
     if (morph && !shouldOpen) morphPanelFromTag(panel, false);
     panel.classList.toggle('show', shouldOpen);
     overlay.classList.toggle('show', shouldOpen);
     panel.setAttribute('aria-hidden', String(!shouldOpen));
     overlay.setAttribute('aria-hidden', String(!shouldOpen));
-    document.body.classList.toggle('dialog-open', Boolean(document.querySelector('.history-panel.show')));
+    if (typeof syncDialogLock === 'function') {
+        syncDialogLock();
+    } else {
+        const locked = Boolean(document.querySelector('.history-panel.show, .share-overlay.show, .detail-overlay.show, .confirm-overlay.show'));
+        document.body.classList.toggle('dialog-open', locked);
+        if (document.documentElement && document.documentElement.classList) {
+            document.documentElement.classList.toggle('dialog-open', locked);
+        }
+    }
     if (morph && shouldOpen) morphPanelFromTag(panel, true);
 
     if (shouldOpen) {
-        window.setTimeout(() => panel.querySelector('.btn-close')?.focus({ preventScroll: true }), 180);
-    } else if (panelId === 'settingsPanel') {
-        // 设置收回签条之后，首页起卦方式那一行再换上新的说法
-        const hint = document.getElementById('methodHint');
-        if (hint && hint._swapLater) window.setTimeout(() => playMethodHintSwap(hint), 560);
+        attachPanelFocusTrap(panel);
+        panel._focusTimer = window.setTimeout(() => {
+            panel._focusTimer = null;
+            if (!panel.classList.contains('show')) return;
+            panel.querySelector('.btn-close')?.focus({ preventScroll: true });
+        }, 180);
+    } else {
+        detachPanelFocusTrap(panel);
+        if (wasOpen) {
+            const opener = panel._opener;
+            panel._opener = null;
+            if (opener && typeof opener.focus === 'function' && (!document.contains || document.contains(opener))) {
+                opener.focus({ preventScroll: true });
+            }
+        }
+        if (panelId === 'settingsPanel') {
+            // 设置收回签条之后，首页起卦方式那一行再换上新的说法
+            const hint = document.getElementById('methodHint');
+            if (hint && hint._swapLater) window.setTimeout(() => playMethodHintSwap(hint), 560);
+        }
     }
     return shouldOpen;
 }
