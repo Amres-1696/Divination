@@ -198,24 +198,6 @@ html::-webkit-scrollbar { display: none; width: 0; height: 0; }
   pointer-events: none;
   border: 1px solid var(--rule);
 }
-/* 视口外延遮挡（仅在 iOS 26 Safari 悬浮状态栏/底部地址栏与回弹越界区域可见，图框内零影响）：
-   阻止圆图和滚动正文透过顶部状态栏或底部悬浮地址栏露出来 */
-.frame::before, .frame::after {
-  content: "";
-  position: absolute;
-  left: calc(-1 * var(--frame) - 1px);
-  right: calc(-1 * var(--frame) - 1px);
-  height: 240px;
-  pointer-events: none;
-}
-.frame::before {
-  bottom: calc(100% + var(--frame));
-  background: linear-gradient(90deg, #13315E 0%, #16386D 50%, #13315E 100%);
-}
-.frame::after {
-  top: calc(100% + var(--frame));
-  background: linear-gradient(90deg, #122E5A 0%, #153566 50%, #122E5A 100%);
-}
 .frame-zones { position: absolute; display: flex; font-size: 12px; line-height: 1; color: var(--ink-3); }
 .frame-zones span { flex: 1; display: grid; place-items: center; position: relative; opacity: .55; transition: opacity .6s ease, color .6s ease; }
 /* 此刻：今天的日干、现在的时辰 */
@@ -2178,6 +2160,33 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   .share-box { --card-h: min(56svh, 300px); }
   .share-preview { margin: 6px 0 10px; min-height: 140px; }
   .share-actions { gap: 24px; }
+}
+
+/* 手机及触屏矮横屏的结果页：滚动收在图框内的 .site 里，与 .frame 上下边严格对齐，避免正文露进 iOS 26 Safari 底部悬浮地址栏下方 */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
+  html:has(> body.view-result), html.view-result, body.view-result {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body.view-result .site {
+    position: fixed;
+    top: var(--frame);
+    bottom: var(--frame);
+    left: 0;
+    right: 0;
+    display: block;
+    min-height: 0;
+    padding-top: var(--head-h);
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+  body.view-result .site::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  body.view-result.dialog-open .site { touch-action: none; }
+  body.view-result .result-header { top: calc(var(--head-h) + 24px); }
 }
 
 /* ---------- 减少动态效果 ---------- */

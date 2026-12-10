@@ -128,23 +128,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const bttBtn = document.getElementById('backToTop');
     if (bttBtn) {
         let scrollTicking = false;
-        window.addEventListener('scroll', () => {
+        const onPageScroll = () => {
             if (!scrollTicking) {
                 scrollTicking = true;
                 requestAnimationFrame(() => {
+                    const scroller = typeof getPageScroller === 'function' ? getPageScroller() : null;
+                    const scrollY = scroller ? scroller.scrollTop : window.scrollY;
+                    const viewH = scroller ? scroller.clientHeight : window.innerHeight;
                     // 结果页底部的按钮区一进视野就收起：已经到底了，用不着它，免得盖住链接面板的「发送」
                     const foot = document.querySelector('#resultArea .result-actions');
-                    const atFoot = !!foot && foot.getBoundingClientRect().top < window.innerHeight - 40;
-                    bttBtn.classList.toggle('visible', window.scrollY > window.innerHeight && !atFoot);
+                    const footLimit = scroller ? scroller.getBoundingClientRect().bottom - 40 : window.innerHeight - 40;
+                    const atFoot = !!foot && foot.getBoundingClientRect().top < footLimit;
+                    bttBtn.classList.toggle('visible', scrollY > viewH && !atFoot);
                     // 页面滚动之后页头垫上底色，内容不会和页头叠在一起
-                    document.body.classList.toggle('scrolled', window.scrollY > 8);
+                    document.body.classList.toggle('scrolled', scrollY > 8);
                     scrollTicking = false;
                 });
             }
-        }, { passive: true });
+        };
+        window.addEventListener('scroll', onPageScroll, { passive: true });
+        const site = document.querySelector('.site');
+        if (site) site.addEventListener('scroll', onPageScroll, { passive: true });
+        window.addEventListener('resize', onPageScroll, { passive: true });
         bttBtn.addEventListener('click', () => {
             const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+            if (typeof scrollPageTo === 'function') scrollPageTo(0, !reduce);
+            else window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
         });
     }
 

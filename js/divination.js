@@ -65,7 +65,8 @@ async function divine() {
         resultArea.innerHTML = '<div class="ritual-stage" id="ritualStage"></div>';
 
         const stage = document.getElementById('ritualStage');
-        if (window.scrollTo) window.scrollTo({ top: 0 });
+        if (typeof resetPageScroll === 'function') resetPageScroll();
+        else if (window.scrollTo) window.scrollTo({ top: 0 });
 
         // 占时、报数按点「起卦」那一刻取数（和牌册记的时间一致），不是开场动画播完的那一刻
         const now = startedAt;
@@ -481,7 +482,8 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
         }
     }
 
-    if (window.scrollTo) window.scrollTo({ top: 0 });
+    if (typeof resetPageScroll === 'function') resetPageScroll();
+    else if (window.scrollTo) window.scrollTo({ top: 0 });
     if (typeof landQuestion === 'function') landQuestion(resultArea.querySelector('.result-question'));
     const glyphEl = resultArea.querySelector('#resultGlyph');
     const header = resultArea.querySelector('.result-header');
