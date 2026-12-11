@@ -263,50 +263,13 @@ function loadHtml2canvas() {
     return _html2canvasLoad;
 }
 
-function attachShareFocusTrap(container) {
-    if (!container || container._trapKey || !container.addEventListener) return;
-    container._trapKey = e => {
-        if (e.key !== 'Tab' || !container.classList.contains('show')) return;
-        const box = container.querySelector('.share-box') || container;
-        const nodes = Array.from(box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-            .filter(el => !el.hidden && (el.offsetParent !== null || el === document.activeElement));
-        if (!nodes.length) return;
-        const first = nodes[0], last = nodes[nodes.length - 1];
-        const inside = box.contains ? box.contains(document.activeElement) : true;
-        if (e.shiftKey) {
-            if (document.activeElement === first || !inside) { e.preventDefault(); last.focus(); }
-        } else {
-            if (document.activeElement === last || !inside) { e.preventDefault(); first.focus(); }
-        }
-    };
-    container.addEventListener('keydown', container._trapKey);
-}
-
-function detachShareFocusTrap(container) {
-    if (!container || !container._trapKey) return;
-    if (container.removeEventListener) container.removeEventListener('keydown', container._trapKey);
-    container._trapKey = null;
-}
-
-function syncShareDialogLock() {
-    if (typeof syncDialogLock === 'function') {
-        syncDialogLock();
-    } else {
-        const locked = Boolean(document.querySelector('.history-panel.show, .share-image-container.show, .detail-overlay.show, .confirm-overlay.show'));
-        document.body.classList.toggle('dialog-open', locked);
-        if (document.documentElement && document.documentElement.classList) {
-            document.documentElement.classList.toggle('dialog-open', locked);
-        }
-    }
-}
-
 // 分享图的出场是「拼版」：先画出一张空版（外框、裁切线、网格），后台同时出图；
 // 图出好以后，结果页上的卦画、卦名、所问、主断各自飞到版上的位置，最后换成生成好的图片。
 // 顺序是「先出图，再飞」：html2canvas 会占住主线程，飞行和它错开才不卡。
 // 版框的线条只动 transform / opacity，出图占着主线程时也照样画得动。
 let _shareRun = 0;
 let _shareFlyerTimer = 0;
-async function shareAsImage() {
+async function shareAsImage(event) {
     const data = getCurrentGuaData();
     if (!data || !data.gua) { showToast('请先起一卦', 'error'); return; }
     const run = ++_shareRun;
@@ -336,13 +299,11 @@ async function shareAsImage() {
     base.style.backgroundColor = cardStyle.backgroundColor;
     base.style.backgroundImage = cardStyle.backgroundImage;
     if (!container.classList.contains('show')) {
-        container._opener = typeof document !== 'undefined' ? document.activeElement : null;
+        container._opener = event?.currentTarget || document.activeElement;
     }
     container.classList.add('show');
-    syncShareDialogLock();
-    attachShareFocusTrap(container);
-    const closeBtn = document.getElementById('closeShareBtn');
-    if (closeBtn && closeBtn.focus) closeBtn.focus({ preventScroll: true });
+    syncDialogLock();
+    focusDialogControl(container);
     pressShareButton();
     const framed = reduce ? Promise.resolve() : drawSharePlate(plate);
     const alive = () => run === _shareRun && container.classList.contains('show');
@@ -374,6 +335,7 @@ async function shareAsImage() {
         img.alt = '起卦签';
         img.onerror = function() {
             this.onerror = null;
+            if (!alive()) return;
             preview.innerHTML = '<p class="share-error">预览没显示出来，可以直接点「保存图片」。</p>';
         };
         img.src = objectUrl;
@@ -631,18 +593,9 @@ function closeShare() {
     const container = document.getElementById('shareImageContainer');
     const wasOpen = container && container.classList.contains('show');
     if (wasOpen) shareCloseMotion(container);
-    if (container) {
-        container.classList.remove('show');
-        detachShareFocusTrap(container);
-    }
-    syncShareDialogLock();
-    if (wasOpen && container._opener) {
-        const opener = container._opener;
-        container._opener = null;
-        if (typeof opener.focus === 'function' && (!document.contains || document.contains(opener))) {
-            opener.focus({ preventScroll: true });
-        }
-    }
+    if (container) container.classList.remove('show');
+    syncDialogLock();
+    if (wasOpen) restoreDialogFocus(container);
     if (_lastBlobUrl) {
         URL.revokeObjectURL(_lastBlobUrl);
         _lastBlobUrl = null;

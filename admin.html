@@ -475,6 +475,7 @@ a, button, .hr, .cell, .recent li { -webkit-tap-highlight-color: transparent; }
         signal: ctrl.signal
       });
       if (res.status === 401) throw Object.assign(new Error('密码不对'), { auth: true });
+      if (res.status === 422) throw new Error('这段时间的数据过多，试试少看几天');
       if (!res.ok) throw new Error('数据没取到（' + res.status + '），过会儿再试');
       return await res.json();
     } catch (err) {

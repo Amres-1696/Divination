@@ -9,7 +9,7 @@
 [![在线体验](https://img.shields.io/badge/在线体验-guashen.xyz-1A3D72?style=flat-square)](https://guashen.xyz/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 [![技术栈](https://img.shields.io/badge/Vanilla-HTML%20%2F%20CSS%20%2F%20JS-2B5B84?style=flat-square)](#项目结构)
-[![回归测试](https://img.shields.io/badge/Tests-60%20Passing-2E7D32?style=flat-square)](#测试)
+[![回归测试](https://img.shields.io/badge/Tests-80%20Passing-2E7D32?style=flat-square)](#测试)
 [![零构建](https://img.shields.io/badge/Build-Zero%20Dependency-5C6BC0?style=flat-square)](#本地运行与部署)
 
 [在线体验](https://guashen.xyz/) · [界面预览](#界面预览) · [核心特性](#核心特性) · [断卦规则](#卦是怎么算的) · [AI 解读](#ai-解读与接口配置) · [本地运行与部署](#本地运行与部署)
@@ -221,7 +221,7 @@ python tools/stamp-versions.py
 | `admin.html` / `cloudfunctions/` | 后台统计看板与 CloudBase 云函数（`logReading`、`adminStats`） |
 | `fonts/` / `coins3d/` | 本地字体子集（SIL OFL 授权）、Three.js 与铜钱贴图/音效素材 |
 | `tools/` | 封面底稿（`og.html`）、字体裁剪脚本与资源版本戳工具 |
-| `tests/regressions.test.cjs` | 自动化回归测试套件 |
+| `tests/` | 自动化回归测试套件 |
 | `docs/screenshots/` | README 页面展示截图 |
 
 ---
@@ -231,15 +231,16 @@ python tools/stamp-versions.py
 环境安装 Node.js 即可直接运行，无需额外依赖：
 
 ```sh
-node --test tests/regressions.test.cjs
+node --test
 ```
 
-当前包含 **60 项回归测试**，覆盖：
+当前包含 **80 项回归测试**，覆盖：
 - 全部 4,096 种六爻组合的变卦与朱熹主断一致性校验
 - 伏羲圆图逐爻去半（64 → 1 每次剩余均为连续弧段）与文王卦序编号
 - 梅花易数「观梅占」算例、报数校验、生辰晚子时边界与每日一卦分布
 - 标题与正文字体子集缺字检测、静态资源 `?v=` 版本号一致性
 - 牌册重绘缓存、分享链接、起卦签内容以及设置/AI 请求异常分支处理
+- 弹层焦点、牌册存储失败、掷钱动画回退和后台统计分页边界
 
 > 测试完全基于模拟的存储、时钟、DOM 与接口运行，不会读取本地浏览器数据或调用真实 AI 服务。卦辞爻辞对照通行本整理并加标点，测试确保六爻齐全且九/六与卦画一致。
 

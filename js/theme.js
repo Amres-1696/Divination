@@ -11,6 +11,8 @@ function setPageView(view) {
     }
     const home = document.getElementById('homeView');
     if (home) home.hidden = view !== 'home';
+    const brand = document.getElementById('homeBtn');
+    if (brand) brand.inert = view === 'home';
 }
 
 // 首页内容依次进场（标题、说明、表单、今日一卦）
@@ -780,6 +782,7 @@ function initTermTips() {
         }
     });
     window.addEventListener('scroll', hide, { passive: true });
+    window.addEventListener('resize', hide);
     document.addEventListener('scroll', hide, { passive: true, capture: true });
 }
 

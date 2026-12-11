@@ -10,22 +10,39 @@ const app = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV });
 const db = app.database();
 const _ = db.command;
 
-// 取 created_at 不早于 since 的全部记录。服务端单次最多 1000 条，按页往下翻
+// 冻结查询的时间上界，按时间和文档 ID 翻页，同一毫秒写入的记录也不会漏掉。
+const PAGE_SIZE = 1000;
 const MAX_PAGES = 50;
-async function since(name, from, fields) {
+class StatsRangeTooLarge extends Error {}
+async function readRange(name, from, to, fields) {
+    const range = { created_at: _.gte(new Date(from)).lte(to) };
+    const query = db.collection(name)
+        .orderBy('created_at', 'asc')
+        .orderBy('_id', 'asc')
+        .field({ ...fields, _id: true });
+    const { total } = await query.where(range).count();
+    if (!Number.isInteger(total)) throw new Error(`Cannot count ${name}`);
+    if (total > PAGE_SIZE * MAX_PAGES) throw new StatsRangeTooLarge();
+
     const rows = [];
+    let last = null;
+    const nextPage = async limit => {
+        const where = last ? _.and(range, _.or(
+            { created_at: _.gt(last.created_at) },
+            { created_at: _.eq(last.created_at), _id: _.gt(last._id) }
+        )) : range;
+        const { data } = await query.where(where).limit(limit).get();
+        if (!Array.isArray(data)) throw new Error(`Cannot read ${name}`);
+        return data;
+    };
     for (let page = 0; page < MAX_PAGES; page++) {
-        const { data } = await db.collection(name)
-            .where({ created_at: _.gte(new Date(from)) })
-            .orderBy('created_at', 'asc')
-            .orderBy('_id', 'asc')
-            .field(fields)
-            .skip(page * 1000)
-            .limit(1000)
-            .get();
+        const data = await nextPage(PAGE_SIZE);
         rows.push(...data);
-        if (data.length < 1000) return rows;
+        if (data.length < PAGE_SIZE) return rows;
+        last = data[data.length - 1];
     }
+    // 正好读完上限仍是完整结果。再读一条，用来识别确实放不下的时间范围。
+    if ((await nextPage(1)).length) throw new StatsRangeTooLarge();
     return rows;
 }
 
@@ -84,15 +101,19 @@ exports.main = async (event) => {
     try {
         const now = Date.now();
         const { prevStart } = windowOf(days, now);
+        const end = new Date(now);
+        const untilNow = { created_at: _.lte(end) };
         const [visits, readings, vc, rc] = await Promise.all([
-            since('visits', prevStart, { created_at: true, uid: true, source: true, ref: true, ua: true }),
-            since('readings', prevStart, { created_at: true, uid: true, source: true, gua: true, change_gua: true, changing: true, method: true }),
-            db.collection('visits').count(),
-            db.collection('readings').count()
+            readRange('visits', prevStart, end, { created_at: true, uid: true, source: true, ref: true, ua: true }),
+            readRange('readings', prevStart, end, { created_at: true, uid: true, source: true, gua: true, change_gua: true, changing: true, method: true }),
+            db.collection('visits').where(untilNow).count(),
+            db.collection('readings').where(untilNow).count()
         ]);
+        if (!Number.isInteger(vc.total) || !Number.isInteger(rc.total)) throw new Error('Cannot read all-time counts');
         const stats = buildStats({ visits, readings, days, now, allTime: { visits: vc.total, readings: rc.total } });
         return reply(200, origin, stats);
     } catch (error) {
+        if (error instanceof StatsRangeTooLarge) return reply(422, origin, { error: 'range too large' });
         console.error('admin_stats failed', error);
         return reply(500, origin, { error: 'query' });
     }

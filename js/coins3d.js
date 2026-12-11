@@ -410,7 +410,7 @@ const Coins3D = (() => {
         const api = {
             // 掷一把：line 是这一爻（6 / 7 / 8 / 9），背面朝上的枚数照 LINE_TO_BEI。返回最后一枚着地还要多少毫秒
             toss(line, quick) {
-                if (dead) return 0;
+                if (dead) return;
                 audioWake();
                 const bei = (typeof LINE_TO_BEI !== 'undefined' ? LINE_TO_BEI[line] : 0) || 0;
                 const faces = [0, 1, 2].map(j => (j < bei ? 'bei' : 'zi')).sort(() => Math.random() - .5);

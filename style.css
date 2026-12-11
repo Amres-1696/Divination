@@ -99,7 +99,6 @@ body::before, .mat {
     calc(100% - var(--frame)) calc(100% - var(--frame)), calc(100% - var(--frame)) var(--frame),
     var(--frame) var(--frame));
 }
-html:has(> body.dialog-open), html.dialog-open, body.dialog-open { overflow: hidden; }
 h1, h2, h3, p, figure, dl, dd { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -473,20 +472,21 @@ body.intro .masthead-nav sup { animation: seal-stamp .45s cubic-bezier(.3, 1.5, 
 }
 
 /* ---------- 首页 ---------- */
-/* 首页固定一屏，不能滚动：内容整体落在图框里，矮屏时按高度收紧 */
-html:has(> body.view-home), body.view-home { height: 100%; overflow: hidden; overscroll-behavior: none; }
-body.view-home .site { min-height: 0; height: 100svh; }
+/* 内容较高时，图纸可以向下滚动，备案号始终在内容下方 */
+html:has(> body.view-home), body.view-home { overscroll-behavior: none; }
+body.view-home .site { min-height: 100svh; padding-bottom: var(--frame); }
 .home-view {
-  height: calc(100svh - var(--head-h) - var(--frame) * 2);
-  padding: 0 var(--gutter) 3vh;
+  min-height: calc(100svh - var(--head-h) - var(--frame) * 2);
+  padding: 0 var(--gutter) 10px;
   display: grid;
+  grid-template-rows: minmax(auto, 1fr) auto;
+  gap: 8px;
   place-items: center;
-  overflow: hidden;
   position: relative;
 }
 .home-main { width: min(400px, 100%); text-align: center; }
-/* 备案号贴着图框底边，不占首页那一屏的版面 */
-.site-foot { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: var(--fs-1); line-height: 1.4; }
+/* 备案号贴着图框底边，换行时为两条链接保留空间 */
+.site-foot { min-width: 0; text-align: center; font-size: var(--fs-1); line-height: 1.4; }
 .site-foot a { color: var(--ink-3); text-decoration: none; white-space: nowrap; transition: color var(--t-hover) ease; }
 .site-foot a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .site-foot-sep { margin: 0 .6em; color: var(--ink-3); opacity: .6; }
@@ -1449,13 +1449,15 @@ body.view-ritual .site { min-height: 0; height: 100svh; }
 .pick-btn:focus-visible { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: 4px; }
 .pick-pop {
   position: absolute; z-index: 6; top: calc(100% + 8px); left: 0;
+  width: max-content;
   max-width: calc(100vw - 32px);
-  overflow-x: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 10px; background: var(--blue-deep); border: 1px solid var(--rule);
   box-shadow: 0 12px 32px rgba(4, 12, 28, .5);
   animation: pick-in .18s var(--ease-out);
 }
-.pick-pop.end { left: auto; right: 0; }
+.pick-pop.above { top: auto; bottom: calc(100% + 8px); }
 @keyframes pick-in { from { opacity: 0; transform: translateY(-4px); } }
 .pick-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(52px, auto)); gap: 2px; }
 .pick-cell {
@@ -1977,7 +1979,7 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
 .back-to-top.visible { opacity: 1; transform: none; pointer-events: auto; }
 .back-to-top svg { width: 20px; height: 20px; fill: none; stroke: var(--ink); stroke-width: 1.6; }
 
-/* ---------- 矮屏：桌面短屏首页不滚动，按高度收紧 ---------- */
+/* ---------- 矮屏：按可用高度收紧首页 ---------- */
 @media (max-height: 720px) {
   .home-title { font-size: clamp(44px, 8vh, 64px); }
   .question-area { margin-top: clamp(40px, 9vh, 64px); }
@@ -2119,9 +2121,8 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   .pick-grid { grid-template-columns: repeat(var(--cols), minmax(44px, auto)); }
 }
 
-/* ---------- 极矮屏：仅在高度不足 600px 的小屏/横屏手机上进一步收紧 ---------- */
-@media (max-width: 768px) and (max-height: 600px) {
-  .home-view { padding-bottom: 36px; }
+/* ---------- 极矮屏：小窗口和横屏手机进一步收紧 ---------- */
+@media (max-height: 600px) {
   .home-title { font-size: clamp(42px, 7.5vh, 52px); }
   .question-area { margin-top: clamp(24px, 5.5vh, 44px); }
   .form-row { margin-top: 22px; }
@@ -2141,14 +2142,10 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   .cast-build { width: 92px; height: 80px; }
   .ritual-foot { margin-top: 8px; }
 }
-/* 手机横屏这类实在放不下的高度，首页与起卦仪式都退回可以滚动，免得内容和按钮被裁掉 */
+/* 手机横屏的起卦仪式允许滚动，免得内容和按钮被裁掉 */
 @media (max-height: 500px) {
-  html:has(> body.view-home), body.view-home,
   html:has(> body.view-ritual), body.view-ritual { height: auto; overflow-x: hidden; overflow-y: auto; }
-  body.view-home .site,
   body.view-ritual .site { height: auto; }
-  body.view-home .cosmos.scrolling { height: 100lvh; }
-  .home-view { height: auto; min-height: calc(100svh - var(--head-h) - var(--frame) * 2); padding-bottom: 44px; }
   .ritual-stage { height: auto; min-height: calc(100svh - var(--head-h) - var(--frame) * 2); padding-block: 12px 24px; }
   .dial-core { height: auto; min-height: 240px; gap: 10px; }
   .ritual-status { min-height: 48px; }
@@ -2188,6 +2185,8 @@ body:has(#shareImageContainer.show) .toast-container { bottom: auto; top: calc(v
   body.view-result.dialog-open .site { touch-action: none; }
   body.view-result .result-header { top: calc(var(--head-h) + 24px); }
 }
+
+html:has(> body.dialog-open), html.dialog-open, body.dialog-open { overflow: hidden; }
 
 /* ---------- 减少动态效果 ---------- */
 @media (prefers-reduced-motion: reduce) {

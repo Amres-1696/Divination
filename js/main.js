@@ -102,19 +102,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (el) el.addEventListener('input', updateAiSaveState);
     });
 
-    // Esc 关闭当前打开的弹层（按层级优先级，从最上层往下）
+    // 键盘始终操作当前最上面的弹层。
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        const detail = document.querySelector('.detail-overlay.show');
-        if (detail) { closeGuaDetail(detail); return; }
-        const confirmO = document.getElementById('confirmOverlay');
-        if (confirmO && confirmO.classList.contains('show')) { document.getElementById('confirmNo').click(); return; }
-        const share = document.getElementById('shareImageContainer');
-        if (share && share.classList.contains('show')) { closeShare(); return; }
-        const settingsO = document.getElementById('settingsOverlay');
-        if (settingsO && settingsO.classList.contains('show')) { toggleSettings(); return; }
-        const historyO = document.getElementById('historyOverlay');
-        if (historyO && historyO.classList.contains('show')) { toggleHistory(); return; }
+        if (e.defaultPrevented || (e.key !== 'Escape' && e.key !== 'Tab')) return;
+        const dialog = getActiveDialog();
+        if (!dialog) return;
+        if (e.key === 'Tab') { trapDialogTab(e, dialog); return; }
+        if (dialog.id === 'confirmOverlay') document.getElementById('confirmNo').click();
+        else if (dialog.id === 'shareImageContainer') closeShare();
+        else if (dialog.id === 'settingsPanel') toggleSettings(false);
+        else if (dialog.id === 'historyPanel') toggleHistory(false);
+        else closeGuaDetail(dialog);
     });
     const questionInput = document.getElementById('question');
     questionInput.addEventListener('keydown', e => {
@@ -139,7 +137,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     const foot = document.querySelector('#resultArea .result-actions');
                     const footLimit = scroller ? scroller.getBoundingClientRect().bottom - 40 : window.innerHeight - 40;
                     const atFoot = !!foot && foot.getBoundingClientRect().top < footLimit;
-                    bttBtn.classList.toggle('visible', scrollY > viewH && !atFoot);
+                    const showBackToTop = scrollY > viewH && !atFoot;
+                    bttBtn.classList.toggle('visible', showBackToTop);
+                    bttBtn.inert = !showBackToTop || document.body.classList.contains('dialog-open');
                     // 页面滚动之后页头垫上底色，内容不会和页头叠在一起
                     document.body.classList.toggle('scrolled', scrollY > 8);
                     scrollTicking = false;

@@ -21,13 +21,13 @@ class HexRitual {
         this.value = shaoValue(bits.slice().reverse().join(''));
         this.chosenCard = null;
         this.dead = false;
-        this._offKey = null;
+        this._cancelCast = null;
     }
     // 跳过后停止一切后续动作，避免旧仪式继续改动图层或监听按键
     abort() {
         this.dead = true;
         this._ended = true;
-        if (this._offKey) this._offKey();
+        if (this._cancelCast) this._cancelCast();
         if (this._coins3d) this._coins3d.destroy();
     }
     async run() {
@@ -103,7 +103,7 @@ class HexRitual {
         this.actionsEl.appendChild(btn);
         if (btn.focus) btn.focus({ preventScroll: true });
 
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
             let busy = false;
             const onKey = (e) => {
                 if (e.key !== ' ' && e.key !== 'Enter') return;
@@ -114,35 +114,44 @@ class HexRitual {
                 const tag = (e.target && e.target.tagName) || '';
                 if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target !== btn && tag === 'BUTTON')) return;
                 e.preventDefault();
-                this._castHandler();
+                cast();
             };
-            this._castHandler = async () => {
+            const cleanup = () => {
+                document.removeEventListener?.('keydown', onKey);
+                btn.removeEventListener?.('click', cast);
+                this._cancelCast = null;
+            };
+            const finish = () => {
+                cleanup();
+                resolve();
+            };
+            const cast = this._castHandler = async () => {
                 if (busy || this.cast >= 6 || this.dead) return;
                 busy = true;
                 btn.disabled = true;
-                await this.revealLine(this.cast, true);
-                this.cast++;
-                // 快掷：不等下一次点击，接着把剩下的爻掷完
-                while (this.quick && this.cast < 6 && !this.dead) {
-                    await this.revealLine(this.cast, true);
-                    this.cast++;
-                }
-                if (this.dead) return;
-                busy = false;
-                btn.disabled = false;
-                if (this.cast >= 6) {
-                    btn.remove();
-                    if (document.removeEventListener) document.removeEventListener('keydown', onKey);
-                    this._offKey = null;
-                    resolve();
-                } else {
+                try {
+                    do {
+                        await this.revealLine(this.cast, true);
+                        if (this.dead) return;
+                        this.cast++;
+                    } while (this.quick && this.cast < 6);
+                    if (this.cast >= 6) {
+                        btn.remove();
+                        finish();
+                        return;
+                    }
+                    busy = false;
+                    btn.disabled = false;
                     this.setStatus(`第${'一二三四五六'[this.cast]}爻`, '继续掷钱');
                     if (btn.focus) btn.focus({ preventScroll: true });
+                } catch (error) {
+                    cleanup();
+                    reject(error);
                 }
             };
-            btn.addEventListener('click', () => this._castHandler());
+            btn.addEventListener('click', cast);
             document.addEventListener('keydown', onKey);
-            this._offKey = () => { if (document.removeEventListener) document.removeEventListener('keydown', onKey); };
+            this._cancelCast = finish;
         });
     }
     // 搭立体铜钱的画布（素材取到了才搭；搭不成就一直用平面铜钱）。中途才取到的，从下一掷起换成立体的
@@ -156,7 +165,12 @@ class HexRitual {
     // 立体铜钱：返回最后一枚着地还要多少毫秒；用不了就照旧翻平面铜钱（不返回）
     tossCoins(line) {
         this.ensure3d();
-        if (this._coins3d) return this._coins3d.toss(line, this.quick);
+        if (this._coins3d) {
+            const duration = this._coins3d.toss(line, this.quick);
+            if (Number.isFinite(duration) && duration >= 0) return duration;
+            this._coins3d = null;
+            this._3dFailed = true;
+        }
         const bei = LINE_TO_BEI[line];
         const coins = Array.from(this.coinsEl.querySelectorAll ? this.coinsEl.querySelectorAll('.coin') : []);
         const order = [0, 1, 2].sort(() => Math.random() - 0.5);

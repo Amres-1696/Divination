@@ -82,7 +82,7 @@ ${dailyAlmanacHtml(now)}`;
     // 详情与可见卡片共用快照，避免跨日/设置变化时点击到另一卦。
     el.onclick = e => {
         if (e && e.target && e.target.closest && e.target.closest('.term')) return;
-        showGuaDetail(gua, now);
+        showGuaDetail(gua, now, el);
     };
 }
 
@@ -109,9 +109,9 @@ function benmingZhi(now) {
 }
 
 // 卦象详解 
-function showGuaDetail(gua, when) {
+function showGuaDetail(gua, when, trigger) {
     const old = document.querySelector('.detail-overlay');
-    const opener = (old && old._opener) || document.activeElement;
+    const opener = old?._opener || trigger || document.activeElement;
     if (old) {
         old._replaced = true;
         if (old._flyer) {
@@ -121,7 +121,6 @@ function showGuaDetail(gua, when) {
         const oldSrc = document.querySelector('#dailyGua .daily-symbol') || document.querySelector('#dailyGua .dg-glyph');
         if (oldSrc) oldSrc.style.visibility = '';
         old.remove();
-        if (typeof syncDialogLock === 'function') syncDialogLock();
     }
 
     const d = when || new Date();
@@ -148,6 +147,7 @@ function showGuaDetail(gua, when) {
 
     const overlay = document.createElement('div');
     overlay.className = 'detail-overlay';
+    overlay.inert = true;
     overlay._opener = opener;
     overlay.innerHTML = `
 <div class="detail-box gua-sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
@@ -168,42 +168,14 @@ function showGuaDetail(gua, when) {
     </dl>
 </div>`;
     overlay.addEventListener('click', e => { if (e.target === overlay) closeGuaDetail(overlay); });
-    overlay.addEventListener('keydown', e => {
-        if (e.key !== 'Tab') return;
-        const box = overlay.querySelector('.detail-box');
-        if (!box || !box.querySelectorAll) return;
-        const focusables = Array.from(box.querySelectorAll(
-            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )).filter(el => !el.hidden && (el.offsetParent !== null || (el.getClientRects && el.getClientRects().length)));
-        if (!focusables.length) {
-            e.preventDefault();
-            return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const inside = box.contains ? box.contains(document.activeElement) : true;
-        if (e.shiftKey) {
-            if (document.activeElement === first || !inside) {
-                e.preventDefault();
-                last.focus({ preventScroll: true });
-            }
-        } else {
-            if (document.activeElement === last || !inside) {
-                e.preventDefault();
-                first.focus({ preventScroll: true });
-            }
-        }
-    });
     document.body.appendChild(overlay);
     overlay.querySelector('#detailCloseBtn').addEventListener('click', () => closeGuaDetail(overlay));
-    requestAnimationFrame(() => {
-        if (overlay._closing || overlay._replaced) return;
-        overlay.classList.add('show');
-        if (typeof syncDialogLock === 'function') syncDialogLock();
-    });
     guaSheetFlight(overlay, true);
-    const closeBtn = overlay.querySelector('#detailCloseBtn');
-    if (closeBtn && closeBtn.focus) closeBtn.focus({ preventScroll: true });
+    // 先计算初始样式，让遮罩保留淡入效果。
+    overlay.offsetWidth;
+    overlay.classList.add('show');
+    syncDialogLock();
+    focusDialogControl(overlay);
 }
 
 function closeGuaDetail(overlay) {
@@ -216,16 +188,12 @@ function closeGuaDetail(overlay) {
     setTimeout(() => {
         if (overlay._replaced) return;
         overlay.classList.remove('show');
-        if (typeof syncDialogLock === 'function') syncDialogLock();
-        const opener = overlay._opener;
-        if (opener && opener.focus && (!document.contains || document.contains(opener))) {
-            opener.focus({ preventScroll: true });
-        }
+        syncDialogLock();
+        restoreDialogFocus(overlay);
     }, fadeAt);
     setTimeout(() => {
         if (overlay._replaced) return;
         overlay.remove();
-        if (typeof syncDialogLock === 'function') syncDialogLock();
     }, fadeAt + 340);
 }
 
