@@ -5,6 +5,38 @@ function makeHistoryId() {
     return 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+function decodeHistoryItem(item) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const isBinary = value => typeof value === 'string' && /^[01]{6}$/.test(value);
+    let { binary, hexagramLines } = item;
+    if (Array.isArray(hexagramLines) && hexagramLines.length === 6 &&
+            hexagramLines.every(line => Number.isInteger(line) && line >= 6 && line <= 9)) {
+        binary = hexagramLines.map(line => line % 2).reverse().join('');
+    } else {
+        if (!isBinary(binary)) {
+            const gua = GUA.find(g => g[2] === item.symbol || g[0] === item.gua);
+            if (!gua) return null;
+            binary = guaBinary(gua);
+        }
+        const savedMoves = Array.isArray(item.changingYaos) ? item.changingYaos : [];
+        const changed = isBinary(item.changeBinary) ? item.changeBinary : null;
+        hexagramLines = binToHexLines(binary).map((line, i) => {
+            const moving = savedMoves.includes(i) || (changed && changed[5 - i] !== binary[5 - i]);
+            return moving ? (line === 7 ? 9 : 6) : line;
+        });
+    }
+    const { hasChange, changingYaos, changeBinary } = calculateChangeGua(hexagramLines, binary);
+    return {
+        ...item, binary, hexagramLines, hasChange, changingYaos, changeBinary,
+        gua: lookupGua(binary)[0],
+        question: typeof item.question === 'string' ? item.question : '',
+        date: typeof item.date === 'string' ? item.date : '',
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt : null,
+        method: typeof item.method === 'string' ? item.method : null,
+        aiReading: typeof item.aiReading === 'string' ? item.aiReading : undefined
+    };
+}
+
 function readHistoryWithRaw() {
     try {
         const raw = localStorage.getItem('divinationHistory');
@@ -13,13 +45,22 @@ function readHistoryWithRaw() {
         if (!Array.isArray(parsed)) return { history: [], raw: '' };
         // 一次性迁移：给旧记录补 id。按记录内容确定性生成——即便迁移落库失败
         // （配额满/隐私模式），下次读取也会得到相同 id，删除/回看按 id 定位依然有效
-        let outRaw = raw;
-        if (parsed.some(h => h && !h.id)) {
-            parsed.forEach((h, i) => { if (h && !h.id) h.id = 'm' + i + '_' + simpleHash(JSON.stringify(h)); });
+        const history = [];
+        let migrated = false, outRaw = raw;
+        parsed.forEach((item, i) => {
+            const reading = decodeHistoryItem(item);
+            if (!reading) return;
+            if (typeof item.id !== 'string' || !item.id) {
+                reading.id = item.id = 'm' + i + '_' + simpleHash(JSON.stringify(item));
+                migrated = true;
+            }
+            history.push(reading);
+        });
+        if (migrated) {
             outRaw = JSON.stringify(parsed);
             try { localStorage.setItem('divinationHistory', outRaw); } catch (e) {}
         }
-        return { history: parsed, raw: outRaw };
+        return { history, raw: outRaw };
     } catch (e) {
         return { history: [], raw: '' };
     }
@@ -102,7 +143,7 @@ let _archiveFilter = null;     // 只看某一卦（邵雍序数），null 为�
 const VERDICT_CN = { ji: '吉', xiong: '凶', ping: '平' };
 
 function historyValue(item) {
-    return shaoValue(item.binary || '000000');
+    return shaoValue(item.binary);
 }
 function historyTime(item) {
     const t = item.createdAt ? Date.parse(item.createdAt) : Date.parse(String(item.date || '').replace(/-/g, '/'));
@@ -187,8 +228,7 @@ function renderArchiveMap(history) {
     history.forEach(h => {
         const v = historyValue(h);
         counts[v]++;
-        const g = h.binary ? lookupGua(h.binary) : null;
-        tally[g ? getVerdict(g) : 'ping']++;
+        tally[getVerdict(lookupGua(h.binary))]++;
     });
     const max = Math.max(1, ...counts);
     const lit = counts.filter(c => c > 0).length;
@@ -321,16 +361,14 @@ function renderArchiveList(history) {
 <section class="tl-group">
   <h4><span>${g.label}</span><em>${g.items.length}</em></h4>
   <ol>${g.items.map(({ item, d }) => {
-        const guaEntry = item.binary ? lookupGua(item.binary) : null;
-        const verdict = guaEntry ? getVerdict(guaEntry) : 'ping';
-        const hexLines = (item.hexagramLines && item.hexagramLines.length === 6) ? item.hexagramLines : binToHexLines(item.binary || '000000');
-        const zhi = item.hasChange && item.changeBinary ? lookupGua(item.changeBinary) : null;
+        const verdict = getVerdict(lookupGua(item.binary));
+        const zhi = item.hasChange ? lookupGua(item.changeBinary) : null;
         const time = d ? (g.label === '今天' || g.label === '昨天' ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}`) : '';
         const blank = !item.question || item.question === '心中所念';
         const safeId = escHtml(item.id || '');
         return `<li class="history-item tl-row" data-id="${safeId}" data-v="${historyValue(item)}" tabindex="0" role="button" aria-label="回看：${escHtml(item.question)}" style="--k:${Math.min(k++, 14)}">
 <span class="tl-time">${time}</span>
-<span class="history-thumb">${buildHexBars(hexLines, item.changingYaos || [])}</span>
+<span class="history-thumb">${buildHexBars(item.hexagramLines, item.changingYaos)}</span>
 <span class="tl-main">
   <span class="history-q${blank ? ' blank' : ''}">${blank ? '没写问题' : escHtml(item.question)}</span>
   <span class="history-gua"><b>${escHtml(item.gua || '')}</b><span class="history-verdict v-${verdict}" aria-label="本卦${VERDICT_CN[verdict]}">${VERDICT_CN[verdict]}</span>${zhi ? `<span class="history-change">→ ${escHtml(zhi[0])}</span>` : ''}</span>
@@ -373,21 +411,15 @@ function loadHistoryItem(id, fromRect) {
     const history = readHistorySafe();
     const item = history.find(h => h.id === id);
     if (!item) return;
-    const gua = item.binary ? lookupGua(item.binary) : (GUA.find(g => g[2] === item.symbol) || GUA[0]);
-    if (!gua) return;
-    const change = {
-        hasChange: item.hasChange,
-        changeBinary: item.changeBinary,
-        changingYaos: item.changingYaos || [],
-        changeGua: item.changeBinary ? lookupGua(item.changeBinary) : null
-    };
+    const bin = item.binary;
+    const gua = lookupGua(bin);
+    const change = calculateChangeGua(item.hexagramLines, bin);
     const readingContext = {
         historyId: item.id,
         date: item.date,
         createdAt: item.createdAt,
         method: item.method
     };
-    const bin = item.binary || guaBinary(gua);
     // 从牌册缩略图的位置飞到结果页
     const source = fromRect ? { cosmosValue: shaoValue(bin), fromRect } : null;
     // 打开某一卦：牌册关闭时卦不飞回圆图，收回牌册挂签，这一卦自己飞向结果页
@@ -395,11 +427,7 @@ function loadHistoryItem(id, fromRect) {
     if (panel) panel._toItem = true;
     toggleHistory(false);
     if (panel) panel._toItem = false;   // 没走过渡（如减少动态效果）时也不留到下一次关闭
-    if (item.hexagramLines && item.hexagramLines.length === 6) {
-        renderResult(gua, item.hexagramLines, change, item.question, bin, source, item.aiReading, readingContext);
-    } else {
-        renderResult(gua, binToHexLines(bin), change, item.question, bin, source, item.aiReading, readingContext);
-    }
+    renderResult(gua, item.hexagramLines, change, item.question, bin, source, item.aiReading, readingContext);
 }
 
 // 方图格子熄灭 / 暗一档：像灯芯最后亮一下，再落到新的亮度（没记录了就暗回淡格子）
@@ -483,16 +511,25 @@ function offerUndoDelete(item, idx) {
     note.innerHTML = `已删除${escHtml(q)}<button type="button" class="undo-btn">撤销</button>`;
     note.classList.add('on');
     clearTimeout(offerUndoDelete._t);
-    const hide = () => { note.classList.remove('on'); };
+    const hide = () => {
+        clearTimeout(offerUndoDelete._t);
+        note.classList.remove('on');
+    };
     offerUndoDelete._t = setTimeout(hide, 6000);
     note.querySelector('.undo-btn').addEventListener('click', () => {
-        clearTimeout(offerUndoDelete._t);
-        hide();
+        if (!note.classList.contains('on')) return;
         const history = readHistorySafe();
-        if (history.some(h => h.id === item.id)) return;
+        if (history.some(h => h.id === item.id)) { hide(); return; }
         history.splice(Math.min(idx, history.length), 0, item);
-        try { localStorage.setItem('divinationHistory', JSON.stringify(history.slice(0, HISTORY_MAX))); } catch (e) { return; }
-        updateHistoryCount(history.length);
+        try {
+            localStorage.setItem('divinationHistory', JSON.stringify(history.slice(0, HISTORY_MAX)));
+        } catch (e) {
+            showToast('撤销失败：浏览器存储受限', 'error');
+            clearTimeout(offerUndoDelete._t);
+            offerUndoDelete._t = setTimeout(hide, 6000);
+            return;
+        }
+        hide();
         loadHistory({ quiet: true });
     });
 }
@@ -500,10 +537,15 @@ function offerUndoDelete(item, idx) {
 async function clearHistory() {
     const yes = await showConfirm('清空后所有记录都会删除，方图也会全部熄灭，且无法恢复。确定要清空牌册吗？', '清空');
     if (yes) {
+        try {
+            localStorage.removeItem('divinationHistory');
+        } catch (e) {
+            showToast('清空失败：浏览器存储受限，记录还在', 'error');
+            return;
+        }
         clearTimeout(offerUndoDelete._t);
         const undoNote = document.querySelector('#historyPanel .undo-note');
         if (undoNote) undoNote.classList.remove('on');
-        try { localStorage.removeItem('divinationHistory'); } catch (e) {}
         _archiveFilter = null;
         // 方图从右下到左上逐格熄灭（和打开牌册时点亮的次序相反），时间线和统计同时收起，熄完再换成空牌册
         const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

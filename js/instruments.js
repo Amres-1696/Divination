@@ -770,6 +770,12 @@ function makeProfileTabs(sel) {
 // 原生下拉框弹出来的列表是系统画的（白底、系统字体、蓝色高亮），改不了样式，和这张图纸格格不入。
 // 换成一块深蓝的宫格：月份四列三行；时辰按子丑寅卯……四列三行，23 点后的子时（算作第二天）单独占底下一整行。
 // 原生 select 仍是数据源，只是藏起来；键盘可用方向键在格子里走，回车选定，Esc 收起。
+function closeGridPicks(scope, except) {
+    scope.querySelectorAll('.pick-pop:not([hidden])').forEach(pop => {
+        if (pop !== except) pop.closest('.pick')._close(false);
+    });
+}
+
 function makeGridPick(sel, { cols, label, cell, wide, short }) {
     const root = document.createElement('div');
     root.className = 'pick pick-' + sel.id;
@@ -777,6 +783,8 @@ function makeGridPick(sel, { cols, label, cell, wide, short }) {
     root.innerHTML = `<button type="button" class="pick-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}" aria-label="${escHtml(label)}"></button>`
         + `<div class="pick-pop" id="${id}" role="listbox" aria-label="${escHtml(label)}" tabindex="-1" hidden><i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i><div class="pick-grid" style="--cols:${cols}"></div></div>`;
     const btn = root.querySelector('.pick-btn'), pop = root.querySelector('.pick-pop'), grid = root.querySelector('.pick-grid');
+    const scroller = sel.closest('.settings-content');
+    const viewport = window.visualViewport;
     const opts = Array.from(sel.options).filter(o => o.value !== '');
     grid.innerHTML = opts.map(o =>
         `<button type="button" role="option" class="pick-cell${wide && wide(o) ? ' wide' : ''}" data-value="${o.value}" tabindex="-1">${cell(o)}</button>`
@@ -794,30 +802,66 @@ function makeGridPick(sel, { cols, label, cell, wide, short }) {
     const close = (refocus) => {
         if (pop.hidden) return;
         pop.hidden = true;
-        pop.style.left = '';
         btn.setAttribute('aria-expanded', 'false');
         document.removeEventListener('pointerdown', outside, true);
-        if (refocus) btn.focus();
+        scroller?.removeEventListener('scroll', position);
+        viewport?.removeEventListener('resize', position);
+        window.removeEventListener('resize', position);
+        if (refocus) btn.focus({ preventScroll: true });
     };
     const outside = e => { if (!root.contains(e.target)) close(false); };
+    function position() {
+        const gap = 8;
+        const anchor = root.getBoundingClientRect();
+        const bounds = scroller?.getBoundingClientRect();
+        const viewTop = viewport?.offsetTop || 0;
+        const viewLeft = viewport?.offsetLeft || 0;
+        const top = Math.max(viewTop, bounds?.top ?? 0);
+        const left = Math.max(viewLeft, bounds?.left ?? 0);
+        const bottom = Math.min(viewTop + (viewport?.height ?? window.innerHeight), bounds?.bottom ?? Infinity);
+        const right = Math.min(viewLeft + (viewport?.width ?? window.innerWidth),
+            bounds ? bounds.left + scroller.clientWidth : Infinity);
+        if (anchor.bottom <= top || anchor.top >= bottom || root.closest('[inert]')) {
+            close(false);
+            return;
+        }
+        pop.style.maxWidth = Math.max(0, right - left - gap * 2) + 'px';
+        pop.style.left = Math.max(left + gap, Math.min(anchor.left, right - gap - pop.offsetWidth)) - anchor.left + 'px';
+
+        const above = Math.max(0, anchor.top - top - gap);
+        const below = Math.max(0, bottom - anchor.bottom - gap);
+        const fullHeight = pop.scrollHeight + pop.offsetHeight - pop.clientHeight;
+        const flip = fullHeight > below && above > below;
+        // 视窗很矮时，使用整个可见区域，让列表自身可以滚动。
+        const overlap = Math.max(above, below) < Math.min(80, fullHeight);
+        pop.classList.toggle('above', flip && !overlap);
+        pop.style.top = overlap ? top + gap - anchor.top + 'px' : '';
+        pop.style.maxHeight = Math.max(0, overlap ? bottom - top - gap * 2 : (flip ? above : below)) + 'px';
+    }
+    const focusCell = c => {
+        if (!c) return;
+        c.focus({ preventScroll: true });
+        const y = c.offsetTop;
+        const end = y + c.offsetHeight;
+        if (y < pop.scrollTop) pop.scrollTop = y;
+        else if (end > pop.scrollTop + pop.clientHeight) pop.scrollTop = end - pop.clientHeight;
+        const x = c.offsetLeft;
+        const right = x + c.offsetWidth;
+        if (x < pop.scrollLeft) pop.scrollLeft = x;
+        else if (right > pop.scrollLeft + pop.clientWidth) pop.scrollLeft = right - pop.clientWidth;
+    };
     const open = () => {
-        document.querySelectorAll('.pick-pop:not([hidden])').forEach(p => { if (p !== pop) p.closest('.pick')._close(false); });
+        closeGridPicks(document, pop);
         pop.hidden = false;
-        // 靠右的那个（时辰）或窄屏手机上可能伸出面板，把横坐标精确夹在容器 [left + 8, right - 8] 内
-        pop.classList.remove('end');
-        pop.style.left = '';
-        const box = root.closest('.settings-content') || document.body;
-        const br = box.getBoundingClientRect();
-        const pr = pop.getBoundingClientRect();
-        const minLeft = br.left + 8;
-        const maxRight = br.right - 8;
-        let shift = 0;
-        if (pr.right > maxRight) shift = maxRight - pr.right;
-        if (pr.left + shift < minLeft) shift = minLeft - pr.left;
-        if (shift) pop.style.left = Math.round(shift) + 'px';
+        position();
+        if (pop.hidden) return;
         btn.setAttribute('aria-expanded', 'true');
         document.addEventListener('pointerdown', outside, true);
-        (cells.find(c => c.dataset.value === sel.value) || cells[0]).focus();
+        scroller?.addEventListener('scroll', position, { passive: true });
+        viewport?.addEventListener('resize', position);
+        window.addEventListener('resize', position);
+        pop.scrollTop = 0;
+        focusCell(cells.find(c => c.dataset.value === sel.value) || cells[0]);
     };
     root._close = close;
     const pick = c => {
@@ -836,7 +880,11 @@ function makeGridPick(sel, { cols, label, cell, wide, short }) {
     pop.addEventListener('keydown', e => {
         const i = cells.indexOf(document.activeElement);
         let n = -1;
-        if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } close(e.key === 'Escape'); return; }
+        if (e.key === 'Escape' || e.key === 'Tab') {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); }
+            close(true);
+            return;
+        }
         if (e.key === 'Enter' || e.key === ' ') { if (i >= 0) { e.preventDefault(); pick(cells[i]); } return; }
         if (e.key === 'ArrowRight') n = i + 1;
         else if (e.key === 'ArrowLeft') n = i - 1;
@@ -846,7 +894,7 @@ function makeGridPick(sel, { cols, label, cell, wide, short }) {
         else if (e.key === 'End') n = cells.length - 1;
         else return;
         e.preventDefault();
-        if (n >= 0 && n < cells.length) cells[n].focus();
+        if (n >= 0 && n < cells.length) focusCell(cells[n]);
     });
     // 值的来路和生辰签一样有三种（手选、器具拨、恢复设置时直接赋值），在已有的 value 钩子外面再包一层
     sel.addEventListener('change', sync);

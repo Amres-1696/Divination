@@ -333,7 +333,6 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
 <div class="change-details"><p class="zhi-lead">动爻变后，转向此卦：</p>${xiangSrc(zhi[0], '象曰')}<p>${zhi[4]}</p></div></section>`;
     }
 
-    const aiSettings = loadSettings().ai || {};
     // AI 解读一栏总在：没开站内解读的，这里给「复制提示词」，拿去自己常用的 AI 里解
     const aiHtml = `<section class="block card-ai" id="aiReadingCard"><h3>AI 解读</h3><div class="ai-reading-body" id="aiReadingBody"></div></section>`;
 
@@ -465,22 +464,7 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
     }
 
     const aiBody = resultArea.querySelector('#aiReadingBody');
-    if (aiBody) {
-        if (savedAi) {
-            aiBody.innerHTML = '<div class="ai-reading-text"></div>';
-            aiBody.querySelector('.ai-reading-text').textContent = savedAi;
-        } else if (!aiSettings.enabled) {
-            offerAiCopy(gua, change, question, aiBody, readingContext);
-        } else if (typeof aiReady === 'function' && !aiReady()) {
-            // 开了 AI 解卦但还没配好：不放解读按钮，直接说缺什么、带去设置
-            aiNotReady(gua, change, question, aiBody, readingContext);
-        } else if (!shared && (aiSettings.autoRun || (readingContext.historyId && _aiByRecord.has(readingContext.historyId)))) {
-            // 自动解读；或者这条记录这次已经请过（正在请 / 请到了没存进牌册），接着用那一次的
-            runAiReading(gua, change, question, aiBody, readingContext);
-        } else {
-            offerAiReading(gua, change, question, aiBody, readingContext);
-        }
-    }
+    if (aiBody) renderAiResult(gua, change, question, aiBody, savedAi, readingContext);
 
     if (typeof resetPageScroll === 'function') resetPageScroll();
     else if (window.scrollTo) window.scrollTo({ top: 0 });

@@ -102,12 +102,58 @@ function showToast(msg, type) {
     }, stay);
 }
 
+// 按图层从上到下排列，Tab 与 Esc 都只作用于最上面的弹层。
+function dialogLayers() {
+    return [
+        document.getElementById('confirmOverlay'),
+        document.querySelector('.detail-overlay'),
+        document.getElementById('shareImageContainer'),
+        document.getElementById('historyPanel'),
+        document.getElementById('settingsPanel')
+    ].filter(Boolean);
+}
+
+function getActiveDialog(layers = dialogLayers()) {
+    return layers.find(layer => layer.classList.contains('show')) || null;
+}
+
 function syncDialogLock() {
-    const open = ['settingsPanel', 'historyPanel', 'confirmOverlay', 'shareImageContainer']
-        .some(id => document.getElementById && document.getElementById(id)?.classList?.contains('show'))
-        || Boolean(document.querySelector && document.querySelector('.detail-overlay.show'));
+    const layers = dialogLayers();
+    const active = getActiveDialog(layers);
+    const open = Boolean(active);
+    layers.forEach(layer => { layer.inert = layer !== active; });
+    document.querySelectorAll('.masthead, .site').forEach(el => { el.inert = open; });
+    const backToTop = document.getElementById('backToTop');
+    if (backToTop) backToTop.inert = open || !backToTop.classList.contains('visible');
     document.body?.classList?.toggle('dialog-open', open);
     document.documentElement?.classList?.toggle('dialog-open', open);
+}
+
+function focusDialogControl(dialog, control = dialog?.querySelector('#confirmNo, .btn-close')) {
+    if (dialog && control && getActiveDialog() === dialog) control.focus({ preventScroll: true });
+}
+
+function restoreDialogFocus(dialog) {
+    const opener = dialog._opener;
+    dialog._opener = null;
+    const active = getActiveDialog();
+    if (opener?.isConnected && (!active || active.contains(opener))) {
+        opener.focus({ preventScroll: true });
+    }
+    if (active && !active.contains(document.activeElement)) focusDialogControl(active);
+}
+
+function trapDialogTab(event, dialog) {
+    const controls = Array.from(dialog.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
+        .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert], [hidden]')
+            && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+    const index = controls.indexOf(document.activeElement);
+    const end = event.shiftKey ? 0 : controls.length - 1;
+    if (index === -1 || index === end) {
+        event.preventDefault();
+        const next = controls[event.shiftKey ? controls.length - 1 : 0];
+        if (next) next.focus();
+    }
 }
 
 // 手机结果页把滚动收进 .site（严格裁在图框内），桌面仍用窗口滚动；统一读写滚动位置
@@ -143,7 +189,10 @@ function resetPageScroll() {
     if (typeof document !== 'undefined') {
         if (document.body && document.body.classList) document.body.classList.remove('scrolled');
         const btt = document.getElementById && document.getElementById('backToTop');
-        if (btt && btt.classList) btt.classList.remove('visible');
+        if (btt && btt.classList) {
+            btt.classList.remove('visible');
+            btt.inert = true;
+        }
     }
 }
 
@@ -157,32 +206,23 @@ function showConfirm(msg, yesLabel) {
         const msgEl = document.getElementById('confirmMsg');
         const yesBtn = document.getElementById('confirmYes');
         const noBtn = document.getElementById('confirmNo');
-        const opener = document.activeElement;
+        overlay._opener = document.activeElement;
         let settled = false;
-        let focusTimer = null;
         msgEl.textContent = msg;
         yesBtn.textContent = yesLabel || '确定';
         overlay.classList.add('show');
         syncDialogLock();
-        focusTimer = setTimeout(() => {
-            focusTimer = null;
-            if (!settled && noBtn && noBtn.focus) noBtn.focus({ preventScroll: true });
-        }, 30);
+        focusDialogControl(overlay, noBtn);
         function done(result) {
             if (settled) return;
             settled = true;
             if (_activeConfirmCancel === cancel) _activeConfirmCancel = null;
-            if (focusTimer !== null) {
-                clearTimeout(focusTimer);
-                focusTimer = null;
-            }
             overlay.classList.remove('show');
             yesBtn.removeEventListener('click', onYes);
             noBtn.removeEventListener('click', onNo);
             overlay.removeEventListener('click', onOverlay);
-            overlay.removeEventListener('keydown', onKey);
             syncDialogLock();
-            if (opener && opener.focus && document.contains && document.contains(opener)) opener.focus({ preventScroll: true });
+            restoreDialogFocus(overlay);
             resolve(result);
         }
         function cancel() { done(false); }
@@ -190,15 +230,9 @@ function showConfirm(msg, yesLabel) {
         function onYes() { done(true); }
         function onNo() { done(false); }
         function onOverlay(e) { if (e.target === overlay) done(false); }
-        function onKey(e) {
-            if (e.key !== 'Tab') return;
-            e.preventDefault();
-            (document.activeElement === noBtn ? yesBtn : noBtn).focus();
-        }
         yesBtn.addEventListener('click', onYes);
         noBtn.addEventListener('click', onNo);
         overlay.addEventListener('click', onOverlay);
-        overlay.addEventListener('keydown', onKey);
     });
 }
 

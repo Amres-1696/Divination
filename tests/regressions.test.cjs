@@ -593,6 +593,25 @@ test('AI stream keeps the final event even when it has no trailing newline', asy
     assert.equal(text, '甲乙');
 });
 
+test('AI streams stop at a split DONE marker even when the connection stays open', async () => {
+    const f = fixture();
+    configureAi(f);
+    const enc = new TextEncoder();
+    let canceled = false;
+    const body = new ReadableStream({
+        start(controller) {
+            controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"解读"}}]}\r\n\r\ndata: [DO'));
+            controller.enqueue(enc.encode('NE]'));
+        },
+        cancel() { canceled = true; }
+    });
+    f.context.fetch = async () => ({ ok: true, headers: { get: () => 'text/event-stream' }, body });
+    const text = await f.run(`requestAiReading(gua, change, '问', document.getElementById('aiBody'))`);
+    assert.equal(text, '解读');
+    assert.equal(canceled, true);
+    assert.equal(body.locked, false);
+});
+
 test('an error reported in the middle of an AI stream is shown instead of being swallowed', async () => {
     const f = fixture();
     configureAi(f);
@@ -608,6 +627,88 @@ test('an error reported in the middle of an AI stream is shown instead of being 
     assert.equal(text, undefined);
     assert.match(body.innerHTML, /quota exceeded/);
     assert.match(body.innerHTML, /class="btn" id="aiRetryBtn"/);
+});
+
+test('AI stream errors retain partial text, stop reading, and allow retry without caching', async () => {
+    const f = fixture();
+    configureAi(f);
+    const enc = new TextEncoder();
+    const body = new ReadableStream({
+        start(controller) {
+            controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"写了一半"}}]}\ndata: {"error":{"message":"quota exceeded"}}\n'));
+        }
+    });
+    f.context.fetch = async () => ({ ok: true, headers: { get: () => 'text/event-stream' }, body });
+    const text = await f.run(`runAiReading(gua, change, '问', document.getElementById('aiBody'), {historyId:'failed'})`);
+    assert.equal(text, undefined);
+    const result = f.byId('aiBody');
+    assert.match(result.querySelector('.ai-reading-text').textContent, /写了一半[\s\S]*quota exceeded/);
+    assert.equal(result.children.at(-1).id, 'aiRetryBtn');
+    assert.equal(f.run(`_aiByRecord.has('failed')`), false);
+    assert.equal(body.locked, false);
+});
+
+test('a shared result waits for an explicit AI request after its configuration becomes ready', async () => {
+    for (const unconfigured of [false, true]) {
+        const f = fixture();
+        if (unconfigured) f.run(`setAiField('enabled', true)`);
+        else configureAi(f, 'settings.ai.enabled = false; settings.ai.autoRun = true;');
+        const retired = f.byId('previousAiBody');
+        const current = f.byId('aiReadingBody');
+        current.dispatchEvent = event => current.fire(event.type);
+        f.context.Event = Event;
+        f.run(`renderAiResult(gua, change, 'previous question', document.getElementById('previousAiBody'), null);
+            renderResult(gua, lines, change, 'shared question', '111111', null, null, { shared: true });`);
+        assert.equal(f.documentEvents.has('ai-config-saved'), false);
+        let calls = 0;
+        f.context.fetch = async () => {
+            calls++;
+            return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ choices: [{ message: { content: '解读' } }] }) };
+        };
+        if (unconfigured) {
+            configureAi(f, 'settings.ai.autoRun = true;');
+            f.run('emitAiConfigSaved()');
+        } else {
+            f.run(`setAiField('enabled', true)`);
+        }
+        assert.equal(calls, 0);
+        assert.match(current.innerHTML, /id="aiRunBtn"/);
+        assert.doesNotMatch(retired.innerHTML, /id="aiRunBtn"/);
+        f.run(`setAiField('enabled', false)`);
+        assert.match(current.innerHTML, /class="ai-copy-note"/);
+        f.run(`setAiField('enabled', true)`);
+        assert.match(current.innerHTML, /id="aiRunBtn"/);
+        assert.equal(calls, 0);
+        await f.byId('aiRunBtn').fire('click');
+        assert.equal(calls, 1);
+        assert.equal(current.querySelector('.ai-reading-text').textContent, '解读');
+    }
+});
+
+test('AI connection tests require text and report a timeout while reading the body', async () => {
+    const f = fixture();
+    f.byId('aiBaseUrl').value = 'https://invalid.example/v1';
+    f.byId('aiApiKey').value = 'test-only';
+    f.byId('aiModel').value = 'test';
+    f.context.AbortController = AbortController;
+    f.context.fetch = async () => ({ ok: true, text: async () => '{"id":"request","object":"chat.completion"}' });
+    await f.run('testAiConnection()');
+    assert.match(f.byId('aiStatus').textContent, /没有返回测试内容/);
+    f.context.fetch = async () => ({ ok: true, text: async () => '{"choices":[{"message":{"content":"通"}}]}' });
+    await f.run('testAiConnection()');
+    assert.equal(f.byId('aiStatus').textContent, '连接成功');
+    f.context.fetch = async (_url, options) => ({
+        ok: true,
+        text: () => new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => {
+            reject(new DOMException('aborted', 'AbortError'));
+        }))
+    });
+    const pending = f.run('testAiConnection()');
+    await new Promise(resolve => setImmediate(resolve));
+    const [timer] = [...f.timers].find(([, task]) => task.delay === 15000);
+    f.fireTimer(timer);
+    await pending;
+    assert.match(f.byId('aiStatus').textContent, /连接超时/);
 });
 
 test('a failed divination sends the chart back to the home circle', async () => {

@@ -21,7 +21,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%231A3D72'/><g fill='%23EEF2F7'><rect x='18' y='20' width='64' height='11'/><rect x='18' y='44' width='27' height='11'/><rect x='55' y='44' width='27' height='11'/><rect x='18' y='68' width='64' height='11'/></g></svg>">
     <!-- 标题字体（站酷小薇子集）随仓库走，提前取，免得「天衍」两个字先以宋体闪一下 -->
     <link rel="preload" href="fonts/ZCOOLXiaoWei-subset.woff2?v=b820063d" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="style.css?v=e29a6f21">
+    <link rel="stylesheet" href="style.css?v=f251d730">
     <!-- 正文字体（思源宋体）本站用到的字在 style.css 里；其余常用字的那一份异步挂上，只有页面上真出现这些字时才下载 -->
     <link rel="stylesheet" href="fonts/NotoSerifSC-ext.css?v=53e4e087" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="fonts/NotoSerifSC-ext.css?v=53e4e087"></noscript>
@@ -36,7 +36,7 @@
   <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
 </div>
 <header class="masthead">
-  <button class="brand" id="homeBtn" aria-label="回到首页"><b>天衍</b><span>周易六十四卦图</span></button>
+  <button class="brand" id="homeBtn" aria-label="回到首页" inert><b>天衍</b><span>周易六十四卦图</span></button>
   <nav class="masthead-nav" aria-label="主要导航">
     <button id="historyBtn" class="nav-tag"><span class="nav-tag-text">牌册</span><sup id="historyCount"></sup></button>
     <button id="settingsGear" class="nav-tag"><span class="nav-tag-text">设置</span></button>
@@ -76,7 +76,7 @@
   </main>
 </div>
 <div class="history-overlay" id="settingsOverlay" aria-hidden="true"></div>
-<div class="history-panel settings-panel parked" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsPanelTitle" aria-hidden="true">
+<div class="history-panel settings-panel parked" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsPanelTitle" inert>
   <div class="history-head">
     <div class="panel-title"><h3 id="settingsPanelTitle">设置</h3><span>只保存在这台设备的浏览器里</span></div>
     <button class="btn-close" id="settingsCloseBtn" aria-label="关闭设置"></button>
@@ -200,7 +200,7 @@
   </div>
 </div>
 <div class="history-overlay" id="historyOverlay" aria-hidden="true"></div>
-<div class="history-panel archive" id="historyPanel" role="dialog" aria-modal="true" aria-labelledby="historyPanelTitle" aria-hidden="true">
+<div class="history-panel archive" id="historyPanel" role="dialog" aria-modal="true" aria-labelledby="historyPanelTitle" inert>
   <div class="history-head">
     <div class="panel-title"><h3 id="historyPanelTitle">牌册</h3><span id="historyMeta"></span></div>
     <button class="btn-close" id="historyCloseBtn" aria-label="关闭牌册"></button>
@@ -211,8 +211,8 @@
   </div>
   <div class="panel-foot"><button class="btn-clear" id="clearHistoryBtn">清空牌册</button></div>
 </div>
-<div class="share-overlay" id="shareImageContainer">
-        <div class="share-box" role="dialog" aria-modal="true" aria-label="起卦签">
+<div class="share-overlay" id="shareImageContainer" role="dialog" aria-modal="true" aria-label="起卦签" inert>
+        <div class="share-box">
             <p class="share-caption">起卦签</p>
             <div class="share-preview" id="shareImagePreview"></div>
             <div class="share-actions">
@@ -224,14 +224,14 @@
     </div>
 
     <!-- 回到顶部 -->
-    <button class="back-to-top" id="backToTop" aria-label="回到顶部">
+    <button class="back-to-top" id="backToTop" aria-label="回到顶部" inert>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
     </button>
 
     <!-- Toast 提示 -->
     <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
     <!-- Confirm 弹窗 -->
-    <div class="confirm-overlay" id="confirmOverlay">
+    <div class="confirm-overlay" id="confirmOverlay" inert>
         <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirmMsg">
             <div class="confirm-msg" id="confirmMsg"></div>
             <div class="confirm-actions">
@@ -243,22 +243,22 @@
 
     <script src="data.js?v=f9faaea5"></script>
     <!-- app.js 已按领域拆分；顺序即依赖顺序，main.js 必须最后 -->
-    <script src="js/core.js?v=6ba89210"></script>
+    <script src="js/core.js?v=22a440e6"></script>
     <script src="js/lunar.js?v=a153a842"></script>
     <script src="js/zodiac.js?v=94525679"></script>
     <script src="js/glyphs.js?v=fb175be5"></script>
     <script src="js/cosmos.js?v=ac865fda"></script>
-    <script src="js/coins3d.js?v=eec80649"></script>
-    <script src="js/ritual.js?v=3d2c30f7"></script>
-    <script src="js/ai.js?v=fbb5e112"></script>
-    <script src="js/settings.js?v=6593e171"></script>
-    <script src="js/share.js?v=d68277fe"></script>
-    <script src="js/history.js?v=1a7e005e"></script>
-    <script src="js/daily.js?v=f397236f"></script>
+    <script src="js/coins3d.js?v=f4076887"></script>
+    <script src="js/ritual.js?v=20db20b7"></script>
+    <script src="js/ai.js?v=987bb0a8"></script>
+    <script src="js/settings.js?v=b448acd6"></script>
+    <script src="js/share.js?v=ddc0ad39"></script>
+    <script src="js/history.js?v=196595f3"></script>
+    <script src="js/daily.js?v=183f69e9"></script>
     <script src="js/track.js?v=b58e155c"></script>
-    <script src="js/divination.js?v=c6d15cb0"></script>
-    <script src="js/instruments.js?v=b7d51890"></script>
-    <script src="js/theme.js?v=57e9eb0b"></script>
-    <script src="js/main.js?v=d934951e"></script>
+    <script src="js/divination.js?v=137d4405"></script>
+    <script src="js/instruments.js?v=dd15807d"></script>
+    <script src="js/theme.js?v=2ae82a16"></script>
+    <script src="js/main.js?v=a0126b80"></script>
 </body>
 </html>

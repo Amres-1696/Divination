@@ -177,10 +177,8 @@ function openMethodSettings() {
     const group = document.getElementById('methodGroup');
     const scroller = group && group.closest('.settings-content');
     if (scroller) scroller.scrollTop = 0;
-    window.setTimeout(() => {
-        const cur = group && group.querySelector('.ml-opt[aria-checked="true"]');
-        if (cur && cur.focus) cur.focus({ preventScroll: true });
-    }, 420);
+    const current = group?.querySelector('.ml-opt[aria-checked="true"]');
+    focusDialogControl(document.getElementById('settingsPanel'), current);
 }
 
 // 选了用到生辰的起法却还没存生辰：三处（首页换起法、设置里换起法、点起卦）都走这里，说法和去处一致。
@@ -356,34 +354,7 @@ function parkPanelLater(panel) {
     panel._parkT = window.setTimeout(park, 900);
 }
 
-function attachPanelFocusTrap(panel) {
-    if (!panel || panel._trapKey || !panel.addEventListener) return;
-    panel._trapKey = e => {
-        if (e.key !== 'Tab' || !panel.classList.contains('show')) return;
-        const nodes = Array.from(panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-            .filter(el => !el.hidden && !(el.closest && (el.closest('[hidden]') || el.closest('[inert]'))) && (el.offsetParent !== null || el === document.activeElement));
-        if (!nodes.length) return;
-        const first = nodes[0], last = nodes[nodes.length - 1];
-        const inside = panel.contains ? panel.contains(document.activeElement) : true;
-        if (e.shiftKey) {
-            if (document.activeElement === first || !inside) { e.preventDefault(); last.focus(); }
-        } else {
-            if (document.activeElement === last || !inside) { e.preventDefault(); first.focus(); }
-        }
-    };
-    panel.addEventListener('keydown', panel._trapKey);
-}
-
-function detachPanelFocusTrap(panel) {
-    if (!panel || !panel._trapKey) return;
-    if (panel.removeEventListener) panel.removeEventListener('keydown', panel._trapKey);
-    panel._trapKey = null;
-}
-
 function cleanupPeerPanel(peerPanel) {
-    clearTimeout(peerPanel._focusTimer);
-    peerPanel._focusTimer = null;
-    detachPanelFocusTrap(peerPanel);
     if (peerPanel.id === 'historyPanel') {
         clearTimeout(peerPanel._flightTimer);
         peerPanel._flightTimer = null;
@@ -396,6 +367,7 @@ function cleanupPeerPanel(peerPanel) {
         if (peerPanel.querySelectorAll) peerPanel.querySelectorAll('.am-still').forEach(c => c.classList.remove('am-still'));
         if (peerPanel.getAnimations) peerPanel.getAnimations().forEach(a => a.cancel());
     } else if (peerPanel.id === 'settingsPanel') {
+        if (typeof closeGridPicks === 'function') closeGridPicks(peerPanel);
         if (peerPanel._rod) { peerPanel._rod.remove(); peerPanel._rod = null; }
         const groups = peerPanel.querySelectorAll ? Array.from(peerPanel.querySelectorAll('.settings-group')) : [];
         [peerPanel, ...Array.from(peerPanel.children || []), ...groups].forEach(el => {
@@ -411,8 +383,6 @@ function setFloatingPanelState(panelId, overlayId, shouldOpen) {
     if (!panel || !overlay) return false;
 
     const wasOpen = panel.classList.contains('show');
-    clearTimeout(panel._focusTimer);
-    panel._focusTimer = null;
 
     let inheritedOpener = null;
     if (shouldOpen) {
@@ -423,9 +393,7 @@ function setFloatingPanelState(panelId, overlayId, shouldOpen) {
         if (peerPanel) {
             const peerWasOpen = peerPanel.classList.contains('show');
             if (peerWasOpen) {
-                if (peerPanel._opener && (!peerPanel.contains || peerPanel.contains(document.activeElement))) {
-                    inheritedOpener = peerPanel._opener;
-                }
+                inheritedOpener = peerPanel._opener;
                 peerPanel._opener = null;
                 cleanupPeerPanel(peerPanel);
                 parkPanelLater(peerPanel);
@@ -434,12 +402,8 @@ function setFloatingPanelState(panelId, overlayId, shouldOpen) {
             const hint = peerPanelId === 'settingsPanel' && document.getElementById('methodHint');
             if (hint && hint._swapLater) window.setTimeout(() => playMethodHintSwap(hint), 560);
             peerPanel.classList.remove('show');
-            peerPanel.setAttribute('aria-hidden', 'true');
         }
-        if (peerOverlay) {
-            peerOverlay.classList.remove('show');
-            peerOverlay.setAttribute('aria-hidden', 'true');
-        }
+        if (peerOverlay) peerOverlay.classList.remove('show');
         if (!wasOpen) {
             panel._opener = inheritedOpener || (typeof document !== 'undefined' ? document.activeElement : null);
         }
@@ -454,6 +418,7 @@ function setFloatingPanelState(panelId, overlayId, shouldOpen) {
             window._initInstrumentsOnce();
         }
     } else if (wasOpen) {
+        if (panelId === 'settingsPanel' && typeof closeGridPicks === 'function') closeGridPicks(panel);
         parkPanelLater(panel);
     }
 
@@ -464,35 +429,13 @@ function setFloatingPanelState(panelId, overlayId, shouldOpen) {
     if (morph && !shouldOpen) morphPanelFromTag(panel, false);
     panel.classList.toggle('show', shouldOpen);
     overlay.classList.toggle('show', shouldOpen);
-    panel.setAttribute('aria-hidden', String(!shouldOpen));
-    overlay.setAttribute('aria-hidden', String(!shouldOpen));
-    if (typeof syncDialogLock === 'function') {
-        syncDialogLock();
-    } else {
-        const locked = Boolean(document.querySelector('.history-panel.show, .share-overlay.show, .detail-overlay.show, .confirm-overlay.show'));
-        document.body.classList.toggle('dialog-open', locked);
-        if (document.documentElement && document.documentElement.classList) {
-            document.documentElement.classList.toggle('dialog-open', locked);
-        }
-    }
+    syncDialogLock();
     if (morph && shouldOpen) morphPanelFromTag(panel, true);
 
     if (shouldOpen) {
-        attachPanelFocusTrap(panel);
-        panel._focusTimer = window.setTimeout(() => {
-            panel._focusTimer = null;
-            if (!panel.classList.contains('show')) return;
-            panel.querySelector('.btn-close')?.focus({ preventScroll: true });
-        }, 180);
+        if (!wasOpen) focusDialogControl(panel);
     } else {
-        detachPanelFocusTrap(panel);
-        if (wasOpen) {
-            const opener = panel._opener;
-            panel._opener = null;
-            if (opener && typeof opener.focus === 'function' && (!document.contains || document.contains(opener))) {
-                opener.focus({ preventScroll: true });
-            }
-        }
+        if (wasOpen) restoreDialogFocus(panel);
         if (panelId === 'settingsPanel') {
             // 设置收回签条之后，首页起卦方式那一行再换上新的说法
             const hint = document.getElementById('methodHint');

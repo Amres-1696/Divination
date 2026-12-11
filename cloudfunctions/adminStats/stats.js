@@ -26,7 +26,7 @@ function windowOf(days, now) {
     return { n, today, start, prevStart: start - span, prevEnd: now - span };
 }
 
-// visits / readings：created_at 不早于 windowOf().prevStart 的记录（多给了也没关系，这里会再筛）
+// visits / readings：created_at 落在 windowOf().prevStart 到 now 的记录（多给时会再筛）
 // allTime：两张表的总条数，由调用方另外数好传进来
 function buildStats({ visits, readings, days, now = Date.now(), allTime }) {
     const w = windowOf(days, now);
@@ -34,14 +34,25 @@ function buildStats({ visits, readings, days, now = Date.now(), allTime }) {
     const allV = withT(visits), allR = withT(readings);
     const v = allV.filter(r => r.t >= w.start && r.t <= now);
     const r = allR.filter(x => x.t >= w.start && x.t <= now);
-    const pv = allV.filter(x => x.t >= w.prevStart && x.t < w.prevEnd);
-    const pr = allR.filter(x => x.t >= w.prevStart && x.t < w.prevEnd);
+    const pv = allV.filter(x => x.t >= w.prevStart && x.t <= w.prevEnd);
+    const pr = allR.filter(x => x.t >= w.prevStart && x.t <= w.prevEnd);
 
-    const daily = [];
-    for (let d = w.start; d <= w.today; d += DAY) {
-        const dv = v.filter(x => dayStart(x.t) === d), dr = r.filter(x => dayStart(x.t) === d);
-        daily.push({ date: ymd(d), visits: dv.length, visitors: distinct(dv), readings: dr.length, readers: distinct(dr) });
-    }
+    const daysFor = rows => {
+        const buckets = Array.from({ length: w.n }, () => ({ count: 0, people: new Set() }));
+        const hours = Array(24).fill(0);
+        rows.forEach(row => {
+            const bucket = buckets[(dayStart(row.t) - w.start) / DAY];
+            bucket.count++;
+            bucket.people.add(row.uid || '');
+            hours[hourOf(row.t)]++;
+        });
+        return { buckets, hours };
+    };
+    const visitsByTime = daysFor(v), readingsByTime = daysFor(r);
+    const daily = visitsByTime.buckets.map((bucket, i) => ({
+        date: ymd(w.start + i * DAY), visits: bucket.count, visitors: bucket.people.size,
+        readings: readingsByTime.buckets[i].count, readers: readingsByTime.buckets[i].people.size
+    }));
     const last = daily[daily.length - 1];
 
     const countBy = (rows, key) => {
@@ -74,8 +85,8 @@ function buildStats({ visits, readings, days, now = Date.now(), allTime }) {
 
     const hours = Array.from({ length: 24 }, (_, hour) => ({
         hour,
-        visits: v.filter(x => hourOf(x.t) === hour).length,
-        readings: r.filter(x => hourOf(x.t) === hour).length
+        visits: visitsByTime.hours[hour],
+        readings: readingsByTime.hours[hour]
     }));
 
     const devices = [...countBy(v, x => (MOBILE.test(x.ua || '') ? 'mobile' : 'desktop'))]
