@@ -83,7 +83,7 @@ function saveToHistory(question, gua, fullBin, hexLines, change, readingContext 
         const id = makeHistoryId();
         history.unshift({
             id,
-            question: question || '心中所念',
+            question: question || '',
             gua: gua[0], symbol: gua[2], title: gua[1],
             binary: fullBin, hexagramLines: hexLines,
             changeBinary: change.changeBinary,
@@ -105,7 +105,14 @@ function saveToHistory(question, gua, fullBin, hexLines, change, readingContext 
 function toggleHistory(force) {
     const panel = document.getElementById('historyPanel');
     const shouldOpen = typeof force === 'boolean' ? force : !panel.classList.contains('show');
-    if (shouldOpen) { _archiveFilter = null; loadHistory({ reuse: true }); }
+    if (shouldOpen) {
+        _archiveFilter = null;
+        const toggle = document.getElementById('historyMapToggle');
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        const body = panel.querySelector('.archive-body');
+        if (body) body.scrollTop = 0;
+        loadHistory({ reuse: true });
+    }
     setFloatingPanelState('historyPanel', 'historyOverlay', shouldOpen);
 }
 
@@ -140,6 +147,13 @@ function stampHistoryCount(n) {
 
 // ---------- 图册：左边是先天方图总览，右边是按日期分组的时间线 ----------
 let _archiveFilter = null;     // 只看某一卦（邵雍序数），null 为全部
+function updateMapToggle() {
+    const button = document.getElementById('historyMapToggle');
+    if (!button || !button.getAttribute) return;
+    const expanded = button.getAttribute('aria-expanded') === 'true';
+    const selected = _archiveFilter == null ? '' : ' · 只看' + guaOfShao(_archiveFilter)[0];
+    button.textContent = expanded ? '收起方图' : '展开方图' + selected;
+}
 const VERDICT_CN = { ji: '吉', xiong: '凶', ping: '平' };
 
 function historyValue(item) {
@@ -365,12 +379,13 @@ function renderArchiveList(history) {
         const zhi = item.hasChange ? lookupGua(item.changeBinary) : null;
         const time = d ? (g.label === '今天' || g.label === '昨天' ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}`) : '';
         const blank = !item.question || item.question === '心中所念';
+        const label = blank ? (item.method === 'natal' ? '本命卦' : '没写问题') : escHtml(item.question);
         const safeId = escHtml(item.id || '');
-        return `<li class="history-item tl-row" data-id="${safeId}" data-v="${historyValue(item)}" tabindex="0" role="button" aria-label="回看：${escHtml(item.question)}" style="--k:${Math.min(k++, 14)}">
+        return `<li class="history-item tl-row" data-id="${safeId}" data-v="${historyValue(item)}" tabindex="0" role="button" aria-label="回看：${label}" style="--k:${Math.min(k++, 14)}">
 <span class="tl-time">${time}</span>
 <span class="history-thumb">${buildHexBars(item.hexagramLines, item.changingYaos)}</span>
 <span class="tl-main">
-  <span class="history-q${blank ? ' blank' : ''}">${blank ? '没写问题' : escHtml(item.question)}</span>
+  <span class="history-q${blank && item.method !== 'natal' ? ' blank' : ''}">${label}</span>
   <span class="history-gua"><b>${escHtml(item.gua || '')}</b><span class="history-verdict v-${verdict}" aria-label="本卦${VERDICT_CN[verdict]}">${VERDICT_CN[verdict]}</span>${zhi ? `<span class="history-change">→ ${escHtml(zhi[0])}</span>` : ''}</span>
 </span>
 <button class="history-del" data-id="${safeId}" aria-label="删除这条记录"></button>
@@ -387,6 +402,7 @@ function loadHistory(opts) {
     opts = opts || {};
     const { history, raw } = readHistoryWithRaw();
     if (_archiveFilter != null && !history.some(h => historyValue(h) === _archiveFilter)) _archiveFilter = null;
+    updateMapToggle();
     updateHistoryCount(history.length);
     const clearBtn = document.getElementById('clearHistoryBtn');
     if (clearBtn) clearBtn.disabled = !history.length;
@@ -427,7 +443,9 @@ function loadHistoryItem(id, fromRect) {
     if (panel) panel._toItem = true;
     toggleHistory(false);
     if (panel) panel._toItem = false;   // 没走过渡（如减少动态效果）时也不留到下一次关闭
-    renderResult(gua, item.hexagramLines, change, item.question, bin, source, item.aiReading, readingContext);
+    // 旧版在未填写所问时存入了占位文字，回看时不把它当成用户输入。
+    const question = item.question === '心中所念' ? '' : item.question;
+    renderResult(gua, item.hexagramLines, change, question, bin, source, item.aiReading, readingContext);
 }
 
 // 方图格子熄灭 / 暗一档：像灯芯最后亮一下，再落到新的亮度（没记录了就暗回淡格子）
@@ -508,7 +526,7 @@ function offerUndoDelete(item, idx) {
         foot.appendChild(note);
     }
     const q = item.question && item.question !== '心中所念' ? `「${item.question.length > 8 ? item.question.slice(0, 8) + '…' : item.question}」` : '一条记录';
-    note.innerHTML = `已删除${escHtml(q)}<button type="button" class="undo-btn">撤销</button>`;
+    note.innerHTML = `<span>已删除${escHtml(q)}</span><button type="button" class="undo-btn">撤销</button>`;
     note.classList.add('on');
     clearTimeout(offerUndoDelete._t);
     const hide = () => {

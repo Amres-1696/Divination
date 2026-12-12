@@ -182,14 +182,15 @@ function closeGuaDetail(overlay) {
     overlay = overlay || document.querySelector('.detail-overlay');
     if (!overlay || overlay._closing) return;
     overlay._closing = true;
+    overlay._dismissed = true;
     // 卦画飞回首页要 0.52 秒；它在遮罩外面单独一层，遮罩可以先淡出
     const flying = guaSheetFlight(overlay, false);
     const fadeAt = flying ? 200 : 0;
+    syncDialogLock();
+    restoreDialogFocus(overlay);
     setTimeout(() => {
         if (overlay._replaced) return;
         overlay.classList.remove('show');
-        syncDialogLock();
-        restoreDialogFocus(overlay);
     }, fadeAt);
     setTimeout(() => {
         if (overlay._replaced) return;

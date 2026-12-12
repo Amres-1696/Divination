@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     restoreSettingsUI();
     // 别人分享的链接（?y=…）：直接打开那一卦
     if (typeof openSharedReading === 'function') openSharedReading();
+    if (typeof initAppNavigation === 'function') initAppNavigation();
     const sc = document.getElementById('shareImageContainer');
     if (sc) sc.addEventListener('click', e => { if (e.target === sc) closeShare(); });
 
@@ -23,6 +24,11 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('historyOverlay').addEventListener('click', () => toggleHistory(false));
     document.getElementById('historyCloseBtn').addEventListener('click', () => toggleHistory(false));
     document.getElementById('clearHistoryBtn').addEventListener('click', clearHistory);
+    document.getElementById('historyMapToggle').addEventListener('click', function() {
+        const open = this.getAttribute('aria-expanded') !== 'true';
+        this.setAttribute('aria-expanded', String(open));
+        updateMapToggle();
+    });
     document.getElementById('saveBaziBtn').addEventListener('click', saveBazi);
     // 年、月日、时辰任一改动后，刷新保存按钮是「已保存」还是「保存改动」
     const baziSettingsEl = document.getElementById('baziSettings');
@@ -31,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
         baziSettingsEl.addEventListener('input', updateBaziSaveState);
     }
     document.getElementById('closeShareBtn').addEventListener('click', closeShare);
+    document.getElementById('imageWithQ').addEventListener('change', event => shareAsImage(event, true));
     document.getElementById('settingMethod').addEventListener('change', function() {
         if (!saveSetting('method', this.value)) {
             this.value = loadSettings().method;
@@ -108,11 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const dialog = getActiveDialog();
         if (!dialog) return;
         if (e.key === 'Tab') { trapDialogTab(e, dialog); return; }
-        if (dialog.id === 'confirmOverlay') document.getElementById('confirmNo').click();
-        else if (dialog.id === 'shareImageContainer') closeShare();
-        else if (dialog.id === 'settingsPanel') toggleSettings(false);
-        else if (dialog.id === 'historyPanel') toggleHistory(false);
-        else closeGuaDetail(dialog);
+        dismissTopDialog(dialog);
     });
     const questionInput = document.getElementById('question');
     questionInput.addEventListener('keydown', e => {
@@ -162,3 +165,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!document.hidden) refreshDailyGuaIfNeeded();
     }, 60 * 1000);
 });
+
+function dismissTopDialog(dialog) {
+    if (dialog.id === 'confirmOverlay') document.getElementById('confirmNo').click();
+    else if (dialog.id === 'shareImageContainer') closeShare();
+    else if (dialog.id === 'settingsPanel') toggleSettings(false);
+    else if (dialog.id === 'methodPanel') toggleMethodPicker(false);
+    else if (dialog.id === 'historyPanel') toggleHistory(false);
+    else closeGuaDetail(dialog);
+}

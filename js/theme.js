@@ -1,8 +1,11 @@
 // theme —— 页面视图切换（首页 / 仪式 / 结果）与转场，起卦方式切换控件
 
 let _viewBusy = false;
+let _pageView = 'home';
+let _navigation = null;
 
-function setPageView(view) {
+function setPageView(view, shared = false) {
+    _pageView = shared ? 'shared' : view;
     document.body.classList.toggle('view-home', view === 'home');
     document.body.classList.toggle('view-result', view === 'result');
     document.body.classList.toggle('view-ritual', view === 'ritual');
@@ -13,6 +16,115 @@ function setPageView(view) {
     if (home) home.hidden = view !== 'home';
     const brand = document.getElementById('homeBtn');
     if (brand) brand.inert = view === 'home';
+    scheduleAppNavigation();
+}
+
+// 只在访客打开新视图或弹层时加浏览器记录。最初的页面始终是可正常离站的入口。
+function appNavigationPath() {
+    const page = (_pageView === 'ritual' || _pageView === 'result' || _activeDivination) ? 'reading' : _pageView;
+    const path = [_navigation.root];
+    if (page !== _navigation.root) {
+        if (_navigation.root === 'shared') path.push('home');
+        if (page !== 'home' || _navigation.root !== 'shared') path.push(page);
+    }
+    const link = document.getElementById('linkPanel');
+    if (page !== 'home' && link && !link.hidden) path.push('share-link');
+    dialogLayers().reverse().forEach(layer => {
+        if (!layer._dismissed && layer.classList.contains('show')) path.push(layer.id || 'gua-detail');
+    });
+    return path;
+}
+
+function initAppNavigation() {
+    // 分享页进入首页后刷新，仍要认得前一个带卦象参数的浏览器记录。
+    const incoming = history.state?.tianyanPath;
+    const fromShare = _pageView === 'home' && incoming?.[0] === 'shared' && incoming[1] === 'home';
+    const path = fromShare ? ['shared', 'home'] : [_pageView];
+    const root = path[0];
+    const privateUrl = new URL(location.href);
+    if (root === 'shared') ['y', 'd', 'm', 'q', 'from'].forEach(key => privateUrl.searchParams.delete(key));
+    _navigation = { root, privateUrl: privateUrl.href, path, pending: false, moving: false };
+    try { history.replaceState({ ...history.state, tianyanPath: path }, ''); }
+    catch (error) { _navigation = null; return; }
+    window.addEventListener('popstate', applyAppNavigation);
+}
+
+function scheduleAppNavigation() {
+    if (!_navigation || _navigation.pending || _navigation.moving) return;
+    _navigation.pending = true;
+    queueMicrotask(() => {
+        _navigation.pending = false;
+        if (_navigation.moving) return;
+        const next = appNavigationPath();
+        const prev = _navigation.path;
+        let common = 0;
+        while (common < next.length && prev[common] === next[common]) common++;
+        try {
+            // 同一层的弹窗替换时沿用当前浏览器记录。
+            if (common === prev.length - 1 && next.length === prev.length) {
+                history.replaceState({ tianyanPath: next }, '', next.includes('home') ? _navigation.privateUrl : undefined);
+                _navigation.path = next;
+            } else if (common < prev.length) {
+                _navigation.moving = 'reconcile';
+                history.go(common - prev.length);
+            } else {
+                for (let i = common; i < next.length; i++) {
+                    const path = next.slice(0, i + 1);
+                    history.pushState({ tianyanPath: path }, '', path.includes('home') ? _navigation.privateUrl : undefined);
+                    _navigation.path = path;
+                }
+            }
+        } catch (error) { _navigation.moving = false; }
+    });
+}
+
+async function applyAppNavigation(event) {
+    const next = event.state?.tianyanPath;
+    if (!next || next[0] !== _navigation.root) return;
+    const prev = _navigation.path;
+    _navigation.path = next;
+    if (_navigation.moving === 'reconcile') {
+        _navigation.moving = false;
+        scheduleAppNavigation();
+        return;
+    }
+    _navigation.moving = 'pop';
+    try {
+        // 前进到已关闭的临时面板时，沿用当前内容和层级。
+        if (next.length >= prev.length) {
+            if (_pageView === 'shared' && next.includes('home')) await returnToInquiry({ clear: true });
+            const path = appNavigationPath();
+            history.replaceState({ tianyanPath: path }, '', path.includes('home') ? _navigation.privateUrl : undefined);
+            _navigation.path = path;
+            return;
+        }
+        if (_activeDivination && !next.includes('reading') && prev.at(-1) === 'reading') {
+            history.pushState({ tianyanPath: prev }, '', _navigation.privateUrl);
+            _navigation.path = prev;
+            requestDivinationCancel();
+            return;
+        }
+        // 只处理返回时已打开的弹层，避免反复关闭尚未淡出的同一个弹层。
+        for (const dialog of dialogLayers()) {
+            if (dialog._dismissed || !dialog.classList.contains('show')) continue;
+            if (next.includes(dialog.id || 'gua-detail')) break;
+            dismissTopDialog(dialog);
+        }
+        const link = document.getElementById('linkPanel');
+        if (link && !link.hidden && !next.includes('share-link')) document.getElementById('linkBtn').click();
+        if (!next.includes('reading') && (_pageView === 'ritual' || _activeDivination)) {
+            const session = _activeDivination;
+            cancelDivination();
+            if (session) await session.finished;
+        }
+        else if (!next.includes('reading') && _pageView === 'result') await returnToInquiry();
+        if (_navigation.root === 'shared' && next.length === 1 && _pageView !== 'shared') {
+            openSharedReading();
+        }
+    } finally {
+        _navigation.moving = false;
+        scheduleAppNavigation();
+    }
 }
 
 // 首页内容依次进场（标题、说明、表单、今日一卦）
@@ -30,11 +142,11 @@ function playHomeEnter(delay) {
 // 结果页 → 首页：卦画从结果页飞回圆图原位，其余卦沿圆周亮起，首页内容随后进场
 async function returnToInquiry(opts) {
     opts = opts || {};
-    if (_divineRunning) { showToast('卦还没起完，等它起完，或者点「跳过」'); return; }
+    if (_divineRunning) return requestDivinationCancel();
     if (_viewBusy) return;
     _viewBusy = true;
     try {
-        if (typeof clearShareParams === 'function') clearShareParams();
+        if (!_navigation && typeof clearShareParams === 'function') clearShareParams();
         // 还在往标题上落的问题不跟回首页
         dropQuestionCarry();
         const resultArea = document.getElementById('resultArea');
@@ -498,7 +610,7 @@ function enhanceMethodList(select) {
         b.setAttribute('role', 'radio');
         b.dataset.value = option.value;
         const m = METHODS[option.value];
-        b.innerHTML = `<b>${escHtml(m ? m.name : option.textContent)}</b>`;
+        b.innerHTML = `<b>${escHtml(m ? m.name : option.textContent)}</b>${m ? `<small>${m.summary}</small>` : ''}`;
         b.addEventListener('click', () => choose(i));
         row.appendChild(b);
         // 「?」借用术语浮窗：悬停、聚焦或点一下浮出注解，和首页「怎么问 ?」同一套；点它不会选中这一行
@@ -819,10 +931,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!saveSetting('method', method.value)) { method.value = loadSettings().method; return; }
         if (needsBirth(method.value) && !loadSettings().bazi) promptForBirth();
     });
-    // 首页起卦方式那一行：点已存的生辰或「还没有保存」去设置里填写；点行尾的「换一种」去设置里挑起法
     document.getElementById('methodHint').addEventListener('click', e => {
         if (e.target.closest('.mh-edit')) { openBaziSettings(); return; }
-        if (e.target.closest('.mh-switch')) openMethodSettings();
+        if (e.target.closest('.mh-switch')) toggleMethodPicker(true);
+    });
+    document.getElementById('methodCloseBtn').addEventListener('click', () => toggleMethodPicker(false));
+    document.getElementById('methodPanel').addEventListener('click', e => {
+        if (e.target === e.currentTarget) toggleMethodPicker(false);
+    });
+    document.getElementById('methodOptions').addEventListener('click', e => {
+        const value = e.target.closest('[data-method]')?.dataset.method;
+        if (!value || !saveSetting('method', value)) return;
+        toggleMethodPicker(false);
+        if (needsBirth(value) && !loadSettings().bazi) promptForBirth();
     });
     const daily = document.getElementById('dailyGua');
     if (daily) daily.addEventListener('keydown', e => {

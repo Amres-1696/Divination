@@ -27,6 +27,7 @@ const METHODS = {
     coin: {
         name: '铜钱起卦', short: '铜钱',
         lead: '三枚铜钱连掷六次，自下而上定六爻',
+        summary: '掷三枚铜钱，六次成卦',
         note: '传统金钱卦法（出自《火珠林》），三枚铜钱连掷六次，自下而上成卦，适合问眼下一件具体的事。',
         ai: '铜钱起卦（三枚铜钱掷六次）'
     },
@@ -34,25 +35,29 @@ const METHODS = {
         name: '占时起卦', short: '占时',
         lead: '按此刻的农历年月日时取数，无需填写',
         brief: '按此刻农历时间取数，无需填写',
+        summary: '按此刻的农历时间取数',
         note: '出自《梅花易数》「观梅占」，取起卦时的农历年月日时成卦；同一时辰内起出的都是同一卦。',
         ai: '占时起卦（梅花易数：取起卦时刻的农历年月日时）'
     },
     number: {
         name: '报数起卦', short: '报数',
         lead: '心里想两个数，第一个定上卦，第二个定下卦',
-        brief: '先写问题，点起卦后再报两个数',
+        brief: '下一步填两个 1 至 9999 的整数',
+        summary: '报两个数，结合时辰取数',
         note: '出自《梅花易数》数占法。凭直觉报两个数，首数定上卦、次数定下卦，再加时辰定动爻。',
         ai: '报数起卦（梅花易数：问卦人报两个数，加起卦时辰定动爻）'
     },
     bazi: {
         name: '生辰起卦', short: '生辰',
         lead: '结合生辰与所问取数成卦',
+        summary: '结合生辰和所问取数',
         note: '将公历生辰换算成农历，按梅花易数取数并加入所问（本站设计）；同一生辰问同一事，结果不变。',
         ai: '生辰起卦（公历生辰换算农历，按梅花易数取数，并混入问题文字）'
     },
     natal: {
         name: '本命卦', short: '本命',
         lead: '只用生辰取数，一人一生只此一卦',
+        summary: '仅按生辰取数',
         note: '只用生辰按梅花易数取数，民间称「终身卦」，看一生大势，不占具体琐事。',
         ai: '本命卦（只用生辰按梅花易数取数，看一生大势，不针对所问）'
     }
@@ -108,13 +113,14 @@ function dialogLayers() {
         document.getElementById('confirmOverlay'),
         document.querySelector('.detail-overlay'),
         document.getElementById('shareImageContainer'),
+        document.getElementById('methodPanel'),
         document.getElementById('historyPanel'),
         document.getElementById('settingsPanel')
     ].filter(Boolean);
 }
 
 function getActiveDialog(layers = dialogLayers()) {
-    return layers.find(layer => layer.classList.contains('show')) || null;
+    return layers.find(layer => !layer._dismissed && layer.classList.contains('show')) || null;
 }
 
 function syncDialogLock() {
@@ -127,6 +133,7 @@ function syncDialogLock() {
     if (backToTop) backToTop.inert = open || !backToTop.classList.contains('visible');
     document.body?.classList?.toggle('dialog-open', open);
     document.documentElement?.classList?.toggle('dialog-open', open);
+    if (typeof scheduleAppNavigation === 'function') scheduleAppNavigation();
 }
 
 function focusDialogControl(dialog, control = dialog?.querySelector('#confirmNo, .btn-close')) {

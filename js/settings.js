@@ -147,13 +147,12 @@ function renderMethodHint(settings) {
     const rods = '<svg class="mh-ico" viewBox="0 0 14 12" aria-hidden="true"><path d="M2 1.5v9M5 1.5v9M8 6h5"/></svg>';
     const icon = { coin: coins, time: clock, number: rods }[method] || moon;
     const name = METHODS[method].name;
-    // 行尾一个小字按钮去设置里换一种起法（五种起法放不下一行，首页不单独放切换控件）
-    // 间隔点放在按钮外面，免得 Safari 把下划线也画到圆点下面
-    const swap = '<i class="mh-dot" aria-hidden="true">·</i><button type="button" class="mh-switch">换一种</button>';
-    let html;
-    if (!needsBirth(method)) html = `${icon}<b>${name}</b><span>${METHODS[method].brief || METHODS[method].lead}</span>${swap}`;
-    else if (settings.bazi) html = `${icon}<b>${name}</b><button type="button" class="mh-edit" title="去设置里修改生辰">${baziSummary(settings.bazi)}</button>${swap}`;
-    else html = `${icon}<b>${name}</b><button type="button" class="mh-edit need">还没填生辰，点这里去填</button>${swap}`;
+    const birth = !needsBirth(method) ? '' : settings.bazi
+        ? `<button type="button" class="mh-edit" aria-label="修改生辰">${baziSummary(settings.bazi)}</button>`
+        : '<button type="button" class="mh-edit need">填写生辰后起卦</button>';
+    const hint = method === 'number' && typeof numbersShown === 'function' && numbersShown()
+        ? '每格填一个 1 至 9999 的整数' : (METHODS[method].brief || METHODS[method].summary);
+    const html = `<button type="button" class="mh-switch" aria-haspopup="dialog" aria-controls="methodPanel">${icon}<b>${name}</b><span class="mh-swap-label">换一种</span></button><span class="mh-brief">${hint}</span>${birth}`;
     if (el.innerHTML === html) return;
     el.innerHTML = html;
     if (!el.classList) return;
@@ -171,14 +170,21 @@ function playMethodHintSwap(el) {
     el.classList.add('swap');
 }
 
-// 首页行尾「换一种」：打开设置，停在最上面的起卦方式那一组，焦点落在当前选中的那一项
-function openMethodSettings() {
-    toggleSettings(true);
-    const group = document.getElementById('methodGroup');
-    const scroller = group && group.closest('.settings-content');
-    if (scroller) scroller.scrollTop = 0;
-    const current = group?.querySelector('.ml-opt[aria-checked="true"]');
-    focusDialogControl(document.getElementById('settingsPanel'), current);
+function toggleMethodPicker(open) {
+    const panel = document.getElementById('methodPanel');
+    if (open) {
+        const current = loadSettings().method;
+        const options = document.getElementById('methodOptions');
+        options.innerHTML = METHOD_ORDER.map(value => `<button type="button" data-method="${value}" aria-pressed="${value === current}"><b>${METHODS[value].name}</b><span>${METHODS[value].summary}</span></button>`).join('');
+        panel._opener = document.activeElement;
+    }
+    panel.classList.toggle('show', open);
+    syncDialogLock();
+    if (open) focusDialogControl(panel, panel.querySelector('[aria-pressed="true"]'));
+    else {
+        if (!panel._opener?.isConnected) panel._opener = document.querySelector('#methodHint .mh-switch');
+        restoreDialogFocus(panel);
+    }
 }
 
 // 选了用到生辰的起法却还没存生辰：三处（首页换起法、设置里换起法、点起卦）都走这里，说法和去处一致。
@@ -203,6 +209,7 @@ function openBaziSettings() {
     };
     scrollInto();
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(scrollInto);
+    focusDialogControl(document.getElementById('settingsPanel'), document.getElementById('baziYear'));
     group.classList.remove('beckon');
     group.offsetWidth;
     group.classList.add('beckon');
@@ -252,10 +259,20 @@ function applySettings(settings) {
     if (birthGroup) setBaziGroupShown(birthGroup, needsBirth(settings.method));
     // 换成别的起法时，翻到背面的报数格翻回问题
     if (settings.method !== 'number' && typeof flipToNumbers === 'function') flipToNumbers(false, { quiet: true });
+    const question = document.getElementById('qFlip');
+    if (question) question.hidden = settings.method === 'natal';
+    syncDivineButton(settings);
     // 每日启示
     const dailyEl = document.getElementById('dailyGua');
     if (dailyEl) dailyEl.style.display = settings.showDaily ? '' : 'none';
     renderMethodHint(settings);
+}
+
+function syncDivineButton(settings) {
+    const text = document.querySelector('#divineBtn .btn-text');
+    if (!text || document.getElementById('divineBtn').disabled) return;
+    text.textContent = settings.method === 'natal' ? '查看本命卦'
+        : settings.method === 'number' && typeof numbersShown === 'function' && !numbersShown() ? '下一步' : '起卦';
 }
 
 // 「过程」那一项跟着起卦方式换：铜钱显示掷钱过程，其余起法显示推演过程

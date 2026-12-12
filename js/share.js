@@ -38,8 +38,11 @@ const SHARE_CARD_CSS = `
     .sc-gap { flex: 1 1 0; min-height: 18px; }
     .sc-lbl { display: block; font-size: 13px; letter-spacing: .6em; text-indent: .6em; color: rgba(15, 42, 84, .66); }
     .sc-ask { position: relative; flex: none; width: 100%; margin-top: 84px; }
-    .sc-ask-q { display: block; margin-top: 10px; font-size: 23px; line-height: 1.5; color: #0F2A54; overflow-wrap: anywhere; text-wrap: balance; max-height: 104px; overflow: hidden; }
-    .sc-ask-q.long { font-size: 19px; max-height: 87px; }
+    .sc-ask-q { display: block; margin-top: 10px; font-size: 23px; line-height: 1.5; color: #0F2A54; overflow-wrap: anywhere; }
+    .sc-ask-q.long { font-size: 18px; line-height: 1.45; }
+    .sc-card.with-question .sc-ask { margin-top: 52px; }
+    .sc-card.with-question .sc-sep { margin-top: 26px; }
+    .sc-card.with-question .sc-main { margin-top: 24px; }
     .sc-ask-q.blank { color: rgba(15, 42, 84, .6); }
     .sc-glyph { position: relative; flex: none; width: 184px; }
     .sc-bar { position: relative; height: 13px; margin-top: 13px; background: #17396E; }
@@ -135,7 +138,7 @@ function shareCardPunct(s) {
         .map(c => `<span class="cl">${escHtml(c).replace(/[，。；：、？！「」『』]/g, m => `<span class="pu">${m}</span>`)}</span>`).join('');
 }
 
-function createShareCard(d) {
+function createShareCard(d, withQuestion = false) {
     if (!d || !d.gua) return '';
     const gua = d.gua, change = d.change, main = d.main;
     const hexLines = d.hexagramLines;
@@ -153,14 +156,14 @@ function createShareCard(d) {
     const meta = zhi
         ? `${guaOrdinal(gua)}　<em>${'一两三四五六'[n - 1]}爻动</em>　之卦 ${escHtml(zhi[0])}`
         : `${guaOrdinal(gua)}　没有动爻`;
-    const q = d.question;
+    const q = withQuestion ? d.question : '';
     const quoteLen = main.lines.reduce((s, l) => s + l.text.length, 0);
     const quoteCls = quoteLen > 28 ? ' xl' : quoteLen > 14 ? ' long' : '';
     const mainHtml = main.lines.map(l => `<div class="sc-quote${quoteCls}">${shareCardPunct(l.text)}</div><div class="sc-from">${escHtml(l.from)}</div>`).join('')
         + shareCardPlain(main.lines, quoteCls);
 
     // 9:16 竖版，宽 500
-    return `<div id="shareCard" class="sc-card"><style>${SHARE_CARD_CSS}</style>
+    return `<div id="shareCard" class="sc-card${q ? ' with-question' : ''}"><style>${SHARE_CARD_CSS}</style>
   ${shareCardBackdrop()}
   <div class="sc-ask"><span class="sc-lbl">所问</span><span class="sc-ask-q${q ? (q.length > 32 ? ' long' : '') : ' blank'}">${q ? escHtml(q) : '心中所念'}</span></div>
   <i class="sc-gap"></i>
@@ -177,7 +180,7 @@ function createShareCard(d) {
 
 
 let _lastBlobUrl = null;
-let _lastBlob = null;
+let _shareCardSource = null;
 
 function scrubShareCardExternalUrls(card, view) {
     if (!card) return;
@@ -269,7 +272,7 @@ function loadHtml2canvas() {
 // 版框的线条只动 transform / opacity，出图占着主线程时也照样画得动。
 let _shareRun = 0;
 let _shareFlyerTimer = 0;
-async function shareAsImage(event) {
+async function shareAsImage(event, refresh = false) {
     const data = getCurrentGuaData();
     if (!data || !data.gua) { showToast('请先起一卦', 'error'); return; }
     const run = ++_shareRun;
@@ -277,18 +280,24 @@ async function shareAsImage(event) {
     _shareFlyerTimer = 0;
     const container = document.getElementById('shareImageContainer');
     const preview = document.getElementById('shareImagePreview');
-    const reduce = _reduceShareMotion();
+    const withQ = document.getElementById('imageWithQ');
+    if (!refresh) withQ.checked = false;
+    withQ.closest('label').hidden = !data.question;
+    const reduce = refresh || _reduceShareMotion();
     document.querySelectorAll('.share-flyer').forEach(el => el.remove());
     const box = container.querySelector('.share-box');
     if (box && box.getAnimations) box.getAnimations().forEach(a => a.cancel());   // 上次关闭时卡片停在按钮处，先复位
     if (_lastBlobUrl) { URL.revokeObjectURL(_lastBlobUrl); _lastBlobUrl = null; }
-    _lastBlob = null;
     setShareActsReady(false);
 
     // 出图用的卡片放在屏幕外：版框的底色、网格比例都从它取，飞行的落点也按它量
     const tmp = document.createElement('div');
     tmp.style.cssText = 'position:fixed;left:-9999px;top:0;width:560px;pointer-events:none;opacity:0;';
-    tmp.innerHTML = createShareCard(data);
+    tmp.inert = true;
+    tmp.setAttribute('aria-hidden', 'true');
+    tmp.innerHTML = createShareCard(data, withQ.checked);
+    _shareCardSource?.remove();
+    _shareCardSource = tmp;
     document.body.appendChild(tmp);
     const card = tmp.querySelector('#shareCard');
 
@@ -303,8 +312,10 @@ async function shareAsImage(event) {
     }
     container.classList.add('show');
     syncDialogLock();
-    focusDialogControl(container);
-    pressShareButton();
+    if (!refresh) {
+        focusDialogControl(container);
+        pressShareButton();
+    }
     const framed = reduce ? Promise.resolve() : drawSharePlate(plate);
     const alive = () => run === _shareRun && container.classList.contains('show');
 
@@ -326,7 +337,6 @@ async function shareAsImage(event) {
         if (!alive()) return;
         const objectUrl = URL.createObjectURL(blob);
         _lastBlobUrl = objectUrl;
-        _lastBlob = blob;
 
         // 图片先在后台解码好，换上去的那一下不卡
         const img = new Image();
@@ -363,6 +373,7 @@ async function shareAsImage(event) {
         const downloadBtn = document.getElementById('shareDownloadBtn');
         const copyBtn = document.getElementById('shareCopyBtn');
         downloadBtn.onclick = () => {
+            if (!alive()) return;
             try {
                 const a = document.createElement('a');
                 a.href = objectUrl;
@@ -377,15 +388,16 @@ async function shareAsImage(event) {
             }
         };
         copyBtn.onclick = async () => {
+            if (!alive()) return;
             if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
                 flashShareAct(copyBtn, isMobile() ? '请长按图片' : '不支持复制', true);
                 return;
             }
             try {
-                await navigator.clipboard.write([new ClipboardItem({ 'image/png': Promise.resolve(_lastBlob) })]);
-                flashShareAct(copyBtn, '已复制');
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                if (alive()) flashShareAct(copyBtn, '已复制');
             } catch (e) {
-                flashShareAct(copyBtn, '没能复制', true);
+                if (alive()) flashShareAct(copyBtn, '没能复制', true);
             }
         };
         // 图片显出来才能保存、复制
@@ -399,6 +411,7 @@ async function shareAsImage(event) {
         preview.innerHTML = '<p class="share-error">起卦签没有生成出来。<small>' + escHtml(msg) + '换个浏览器试试，或者直接截图。</small></p>';
     } finally {
         if (tmp.parentNode) tmp.parentNode.removeChild(tmp);
+        if (_shareCardSource === tmp) _shareCardSource = null;
     }
 }
 
@@ -407,13 +420,24 @@ async function shareAsImage(event) {
 function setShareActsReady(on) {
     ['shareDownloadBtn', 'shareCopyBtn'].forEach(id => {
         const b = document.getElementById(id);
-        if (b) b.disabled = !on;
+        if (!b) return;
+        b.disabled = !on;
+        if (!on) {
+            b.onclick = null;
+            clearTimeout(b._t);
+            if (b._label) shareActLabel(b).textContent = b._label;
+            b.classList.remove('done', 'fail');
+        }
     });
     const bar = document.querySelector('#shareImageContainer .share-actions');
     if (bar) bar.classList.toggle('waiting', !on);
 }
+function shareActLabel(btn) {
+    return Array.from(btn.childNodes).find(n => n.nodeType === 3 && n.textContent.trim());
+}
+
 function flashShareAct(btn, text, isError) {
-    const node = Array.from(btn.childNodes).find(n => n.nodeType === 3 && n.textContent.trim());
+    const node = shareActLabel(btn);
     if (!node) return;
     if (!btn._label) btn._label = node.textContent;
     node.textContent = text;
@@ -495,7 +519,7 @@ function assembleShareCard(plate, card) {
         }
     }
     // 卦名：一个字一个字落到卡上
-    const name = result.querySelector('.hex-name');
+    const name = asZhi ? null : result.querySelector('.hex-name');
     const slots = Array.from(card.querySelectorAll('.sc-name span'));
     const node = name && name.firstChild;
     if (node && node.nodeType === 3 && slots.length === node.textContent.length) {
@@ -600,7 +624,11 @@ function closeShare() {
         URL.revokeObjectURL(_lastBlobUrl);
         _lastBlobUrl = null;
     }
-    _lastBlob = null;
+    setShareActsReady(false);
+    _shareCardSource?.remove();
+    _shareCardSource = null;
+    document.getElementById('shareImagePreview').replaceChildren();
+    document.getElementById('imageWithQ').checked = false;
 }
 
 // ---------- 分享链接：打开就是这一卦 ----------
@@ -718,7 +746,10 @@ function initShareLinkPanel(root) {
         panel.hidden = !open;
         btn.setAttribute('aria-expanded', String(open));
         // 展开时不全选链接：一整条反白很刺眼。点进链接框才选中，方便手动复制
+        if (withQ) withQ.checked = false;
         if (open) refresh();
+        else urlEl.value = '';
+        if (typeof scheduleAppNavigation === 'function') scheduleAppNavigation();
     });
     if (withQ) withQ.addEventListener('change', refresh);
     urlEl.addEventListener('click', () => urlEl.select());

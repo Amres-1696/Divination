@@ -172,7 +172,7 @@ const Cosmos = (() => {
         const mobile = vw <= 768;
         const shortLandscape = !mobile && vw < 1024 && vh < 520;
         const head = mobile ? 56 : 72;
-        const R = mobile
+        let R = mobile
             ? Math.max(vw * 0.86, 280)
             : shortLandscape
                 ? Math.max(Math.min(vw * 0.38, 440), 280)
@@ -184,6 +184,14 @@ const Cosmos = (() => {
         if (hv && !hv.hidden) {
             const r = hv.getBoundingClientRect();
             if (r.height) { cx = r.left + r.width / 2; cy = r.top + window.scrollY + r.height / 2; }
+            // 首页正文只占备案栏上方的一格，让卦环和正文共用圆心。
+            const foot = hv.querySelector?.('.site-foot');
+            if (!mobile && foot) {
+                const main = hv.querySelector('.home-main').getBoundingClientRect();
+                cy = main.top + window.scrollY + main.height / 2;
+                const room = foot.getBoundingClientRect().top + window.scrollY - cy;
+                if (room > 48) R = Math.min(R, (room - 36) / 1.05);
+            }
         }
         const glyph = (2 * Math.PI * R / 64) * 0.5;
         return {
@@ -207,11 +215,17 @@ const Cosmos = (() => {
         if (!el || !el.getBoundingClientRect) return null;
         const r = el.getBoundingClientRect();
         const g = circleGeo();
+        const cy = r.top + r.height / 2;
+        const head = document.querySelector('.masthead');
+        const room = cy - (head?.getBoundingClientRect().bottom || 0);
+        const mobile = window.innerWidth <= 768;
+        // 手机的弧线和读数在环内，环外只需留出刻度宽度，避免向内挤压爻名。
+        const R = mobile && room > 70 ? Math.min(g.R, (room - 8) / 1.05) : g.R;
         return {
-            cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: g.R, sc: g.sc,
+            cx: r.left + r.width / 2, cy, R, sc: g.sc * R / g.R,
             angle: g.angle, order: g.order,
             inside: window.innerWidth <= 768 || (window.innerWidth < 1024 && window.innerHeight < 520),   // 手机及矮横屏圆比视口大，标线和读数画在圆环里侧
-            key: `${(r.left + r.width / 2).toFixed(1)},${(r.top + r.height / 2).toFixed(1)},${g.R.toFixed(1)}`
+            key: `${(r.left + r.width / 2).toFixed(1)},${cy.toFixed(1)},${R.toFixed(1)}`
         };
     }
     // 刻度盘上每一卦在卦环里的位置（卦环本身再整体转 theta）
@@ -232,7 +246,7 @@ const Cosmos = (() => {
         const spoke = () => `<div class="m-spoke" style="left:${fx(c.cx)}px;top:${fx(c.cy)}px">` +
             `<i class="m-ray" style="top:${fx(-Math.max(rRay, rA))}px;height:${fx(Math.abs(rA - rRay))}px"></i>` +
             `<i class="m-edge" style="top:${fx(-rB)}px;height:${fx(rB - rA)}px"></i></div>`;
-        const [lx, ly] = [c.cx, c.cy - (c.inside ? rIn - 46 : rIn - 30)];
+        const [lx, ly] = [c.cx, c.cy - (c.inside ? rIn - 40 : rIn - 30)];
         marks.innerHTML =
             `<div class="m-half" style="left:${fx(c.cx)}px;top:${fx(c.cy - w)}px;width:${fx(w)}px;height:${fx(h2)}px">` +
             `<div class="m-sweep" style="left:${fx(-w)}px;width:${fx(w)}px;height:${fx(h2)}px;transform-origin:100% 50%">${circle(p)}</div></div>` +
