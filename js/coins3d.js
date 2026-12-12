@@ -227,14 +227,16 @@ const Coins3D = (() => {
             }
         } catch (e) { actx = null; }
     }
-    function play(name, pan, gain) {
+    function play(name, pan, gain, sounds) {
         if (!actx || !sfx[name] || !soundEnabled) return;
         try {
             const src = actx.createBufferSource(); src.buffer = sfx[name];
             const g = actx.createGain(); g.gain.value = gain;
             const p = actx.createStereoPanner ? actx.createStereoPanner() : null;
             if (p) { p.pan.value = pan; src.connect(g).connect(p).connect(actx.destination); } else src.connect(g).connect(actx.destination);
+            src.onended = () => sounds.delete(src);
             src.start();
+            sounds.add(src);
         } catch (e) {}
     }
 
@@ -380,6 +382,7 @@ const Coins3D = (() => {
         }
         let state = null, t0 = 0, raf = 0, dead = false, contextLost = false;
         const timers = [];
+        const sounds = new Set();
         function place(t) {
             state.cur.forEach((c, j) => { const lt = t - state.lead - c.delay; setMesh(j, lt >= 0 && (coinPose(c, lt, tmp), true)); });
             for (let j = 0; j < 3; j++) {
@@ -421,12 +424,12 @@ const Coins3D = (() => {
                 state = { prev, cur, lift, lead, end: lead + Math.max(...cur.map(c => c.delay + c.D + c.settle)) + 2 };
                 t0 = performance.now();
                 timers.forEach(clearTimeout); timers.length = 0;
-                if (prev) play('lift', 0, 0.9);
+                if (prev) play('lift', 0, 0.9, sounds);
                 const first = Math.min(...cur.map(c => c.delay + c.D));
                 cur.forEach(c => {
                     const at = (lead + c.delay + c.D) / FPS * 1000;
                     timers.push(setTimeout(() => {
-                        play('land' + Math.floor(Math.random() * 6), Math.max(-0.7, Math.min(0.7, c.land.x / (3 * DIAM))), c.delay + c.D === first ? 1 : 0.82);
+                        play('land' + Math.floor(Math.random() * 6), Math.max(-0.7, Math.min(0.7, c.land.x / (3 * DIAM))), c.delay + c.D === first ? 1 : 0.82, sounds);
                         if (c.delay + c.D === first && typeof haptic === 'function') haptic(12);
                     }, at));
                 });
@@ -440,6 +443,8 @@ const Coins3D = (() => {
                 if (raf) cancelAnimationFrame(raf);
                 timers.forEach(clearTimeout);
                 timers.length = 0;
+                sounds.forEach(src => { try { src.stop(); } catch (e) {} });
+                sounds.clear();
                 suspendAudio();
                 disposeBlur();
                 blobs.forEach(b => b.material.dispose()); blobGeo.dispose(); blobTex.dispose();

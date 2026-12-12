@@ -142,7 +142,7 @@ class HexRitual {
                     }
                     busy = false;
                     btn.disabled = false;
-                    this.setStatus(`第${'一二三四五六'[this.cast]}爻`, '继续掷钱');
+                    btn.textContent = `掷第${'一二三四五六'[this.cast]}爻`;
                     if (btn.focus) btn.focus({ preventScroll: true });
                 } catch (error) {
                     cleanup();
@@ -239,22 +239,24 @@ class HexRitual {
 // 起卦前的一句开场：首页内容依次退场，句子逐字浮现在圆心。
 // 每次打开页面只出现一次，之后起卦只留首页退场的那一小段；出现时点一下或按 Esc 可以直接过去
 let _invocationShown = false;
-async function showInvocation() {
+async function showInvocation(signal, question = '') {
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce) {
         _invocationShown = true;
         return;
     }
     document.body.classList.add('casting');
+    const cancelled = new Promise(resolve => {
+        signal?.addEventListener('abort', resolve, { once: true });
+    });
     if (_invocationShown) {
-        await sleep(420);
+        await Promise.race([sleep(420), cancelled]);
         document.body.classList.remove('casting');
         return;
     }
     _invocationShown = true;
-    // 写了问题：所问既定；没写：默念所问
-    const asked = (document.getElementById('question') || {}).value;
-    const text = asked && asked.trim() ? '所问既定，六爻将起' : '默念所问，六爻将起';
+    // 未填写所问或只按生辰取卦时，使用同一句简短开场。
+    const text = question ? '所问既定，六爻将起' : '六爻将起';
     const inv = document.createElement('div');
     inv.className = 'invocation';
     inv.innerHTML = '<p>' + text.split('').map((ch, i) => `<span style="--k:${i}">${ch}</span>`).join('') + '</p>';
@@ -262,13 +264,15 @@ async function showInvocation() {
     let dismiss = () => {};
     const tapped = new Promise(resolve => { dismiss = resolve; });
     // 不听回车和空格：起卦本身就是回车触发的，那一下按键还在往上冒泡
-    const onKey = e => { if (e.key === 'Escape') dismiss(); };
+    const onKey = e => {
+        if (e.key === 'Escape' && !document.body.classList.contains('dialog-open')) dismiss();
+    };
     inv.addEventListener('click', () => dismiss());
     document.addEventListener('keydown', onKey);
-    await Promise.race([sleep(1650), tapped]);
+    await Promise.race([sleep(1650), tapped, cancelled]);
     if (document.removeEventListener) document.removeEventListener('keydown', onKey);
     inv.classList.add('fade-out');
-    await sleep(380);
+    if (!signal?.aborted) await Promise.race([sleep(380), cancelled]);
     inv.remove();
     document.body.classList.remove('casting');
 }

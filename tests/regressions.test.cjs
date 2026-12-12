@@ -72,7 +72,7 @@ function fixture() {
     function byId(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); }
     const setTimer = (fn, delay) => { const id = ++nextId; timers.set(id, { fn, delay }); return id; };
     const context = vm.createContext({
-        console, Date: Clock, Math, Promise, TextDecoder, TextEncoder,
+        console, Date: Clock, Math, Promise, TextDecoder, TextEncoder, AbortController,
         setTimeout: setTimer, setInterval: setTimer, clearTimeout: id => timers.delete(id),
         requestAnimationFrame(fn) { const id = ++nextId; frames.set(id, fn); return id; },
         cancelAnimationFrame: id => frames.delete(id),
@@ -264,6 +264,101 @@ test('history click during the casting phase is blocked, casting can still finis
     assert.equal(f.run('activeRitual.cast'), 6);
     f.run('loadHistoryItem(older)');
     assert.equal(f.run('rendered[7].historyId'), f.run('older'));
+});
+
+test('a rejected cancellation lets casting finish and a confirmed cancellation never saves or reports', async () => {
+    const f = fixture();
+    f.byId('question').value = '这件事接下来如何处理';
+    await f.run(`(async () => {
+        showInvocation = async () => {};
+        let finishRitual, startRitual, answer;
+        HexRitual.prototype.run = function() {
+            return new Promise(resolve => { finishRitual = resolve; startRitual(this); });
+        };
+        showConfirm = () => new Promise(resolve => { answer = resolve; });
+        globalThis.renderCount = 0;
+        globalThis.reportCount = 0;
+        renderResult = () => { renderCount++; };
+        globalThis.reportReading = () => { reportCount++; };
+
+        const firstStart = new Promise(resolve => { startRitual = resolve; });
+        const first = divine();
+        const firstRitual = await firstStart;
+        const declined = requestDivinationCancel();
+        finishRitual();
+        await Promise.resolve();
+        globalThis.savedBeforeAnswer = readHistorySafe().length;
+        answer(false);
+        await declined;
+        await first;
+        globalThis.firstWasAborted = firstRitual.dead;
+
+        const secondStart = new Promise(resolve => { startRitual = resolve; });
+        const second = divine();
+        const secondRitual = await secondStart;
+        const confirmed = requestDivinationCancel();
+        answer(true);
+        await confirmed;
+        await second;
+        finishRitual();
+        globalThis.secondWasAborted = secondRitual.dead;
+    })()`);
+    assert.equal(f.run('savedBeforeAnswer'), 0);
+    assert.equal(f.run('firstWasAborted'), false);
+    assert.equal(f.run('secondWasAborted'), true);
+    assert.equal(f.run('readHistorySafe().length'), 1);
+    assert.equal(f.run('renderCount'), 1);
+    assert.equal(f.run('reportCount'), 1);
+    assert.equal(f.run('_divineRunning'), false);
+    assert.equal(f.byId('question').value, '这件事接下来如何处理');
+    assert.equal(f.byId('divineBtn').disabled, false);
+});
+
+test('a new natal reading preserves a previous question in the form and excludes it from the result and archive', async () => {
+    const f = fixture();
+    f.byId('question').value = '先前的问题';
+    await f.run(`(async () => {
+        const settings = loadSettings();
+        settings.method = 'natal';
+        settings.bazi = { year: 1990, month: 6, day: 10, hour: 4 };
+        saveSettings(settings);
+        applySettings(settings);
+        showInvocation = async () => {};
+        window.matchMedia = () => ({ matches: true });
+        await divine();
+    })()`);
+    assert.equal(f.byId('qFlip').hidden, true);
+    assert.equal(f.byId('question').value, '先前的问题');
+    assert.match(f.byId('resultArea').innerHTML, /<h1 class="sr-only">本命卦<\/h1>/);
+    assert.doesNotMatch(f.byId('resultArea').innerHTML, /先前的问题|id="linkWithQ"/);
+    assert.equal(f.run('readHistorySafe()[0].question'), '');
+});
+
+test('browser back dismisses the active sheet and leaves its underlying panel available', async () => {
+    const f = fixture();
+    f.load('js/theme.js');
+    const archive = f.byId('historyPanel');
+    const detail = f.byId('testDetail');
+    archive.id = 'historyPanel';
+    f.byId('linkPanel').hidden = true;
+    archive.classList.add('show');
+    detail.classList.add('show');
+    f.context.document.querySelector = selector => selector === '.detail-overlay' ? detail : null;
+    f.context.queueMicrotask = queueMicrotask;
+    f.context.dismissTopDialog = dialog => {
+        assert.equal(dialog, detail);
+        // The close animation still has the show class until its fade-out starts.
+        dialog._dismissed = true;
+        f.run('syncDialogLock()');
+    };
+    await f.run(`
+        _navigation = { root: 'home', path: ['home', 'historyPanel', 'gua-detail'], moving: false, pending: false };
+        applyAppNavigation({ state: { tianyanPath: ['home', 'historyPanel'] } });
+    `);
+    assert.equal(detail.inert, true);
+    assert.equal(archive.inert, false);
+    assert.equal(f.run('getActiveDialog().id'), 'historyPanel');
+    assert.equal(f.run('_navigation.path.join(",")'), 'home,historyPanel');
 });
 
 test('each cast keeps exactly the hexagrams that match every line so far', () => {
@@ -870,7 +965,7 @@ test('the paper share card keeps only the question, the hexagram and the main re
     const f = fixture();
     const card = f.run(`(() => { const lines = [9,6,7,6,9,9]; const bin = lines.map(n => (n === 7 || n === 9) ? '1' : '0').reverse().join('');
         const gua = lookupGua(bin), change = calculateChangeGua(lines, bin);
-        return createShareCard({ gua, change, main: getMainReading(gua, change), hexagramLines: lines, question: '家里人总吵架', date: '2026/11/11', createdAt: '' }); })()`);
+        return createShareCard({ gua, change, main: getMainReading(gua, change), hexagramLines: lines, question: '家里人总吵架', date: '2026/11/11', createdAt: '' }, true); })()`);
     assert.match(card, /class="sc-ask-q">家里人总吵架</);
     assert.match(card, /五爻动/);
     assert.equal((card.match(/class="sc-bar yin/g) || []).length, 2);
@@ -880,8 +975,9 @@ test('the paper share card keeps only the question, the hexagram and the main re
     assert.doesNotMatch(card, /sc-reading|sc-seal|sc-ring/);
     assert.match(card, /<div class="sc-site">guashen\.xyz<\/div>/);
     const blank = f.run(`(() => { const lines = [8,8,8,8,8,8]; const gua = lookupGua('000000'), change = calculateChangeGua(lines, '000000');
-        return createShareCard({ gua, change, main: getMainReading(gua, change), hexagramLines: lines, question: '', date: '', createdAt: '' }); })()`);
+        return createShareCard({ gua, change, main: getMainReading(gua, change), hexagramLines: lines, question: '不应公开的所问', date: '', createdAt: '' }); })()`);
     assert.match(blank, /sc-ask-q blank">心中所念/);
+    assert.doesNotMatch(blank, /不应公开的所问/);
     assert.match(blank, /没有动爻/);
 });
 
@@ -956,7 +1052,7 @@ test('every casting method has a name, a one-line lead and a note, and survives 
 test('switching to number casting shows the two number fields, and a time cast needs nothing filled in', () => {
     const f = fixture();
     assert.equal(f.run("saveSetting('method', 'number')"), true);
-    assert.match(f.byId('methodHint').innerHTML, /先写问题/);
+    assert.match(f.byId('methodHint').innerHTML, /下一步填两个 1 至 9999 的整数/);
     assert.equal(f.run('numbersShown()'), false);
     f.run('flipToNumbers(true, { quiet: true })');
     assert.equal(f.run('numbersShown()'), true);

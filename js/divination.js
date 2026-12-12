@@ -2,16 +2,33 @@
 // 结果页渲染 renderResult、八字起卦 generateHexagramBazi
 
 let _divineRunning = false;
+let _activeDivination = null;
+
+async function requestDivinationCancel() {
+    const session = _activeDivination;
+    if (!session || session.confirmation) return;
+    session.confirmation = showConfirm('结束这次起卦并返回首页？你写的所问会保留。', '结束起卦');
+    if (await session.confirmation) cancelDivination();
+    session.confirmation = null;
+}
+
+function cancelDivination() {
+    const session = _activeDivination;
+    if (!session || session.signal.aborted) return;
+    session.abort();
+    session.ritual?.abort();
+}
+
 async function divine() {
     if (_divineRunning) return;
     _divineRunning = true;
-    const question = document.getElementById('question').value.trim();
+    const settings = loadSettings();
+    const question = settings.method === 'natal' ? '' : document.getElementById('question').value.trim();
     const resultArea = document.getElementById('resultArea');
     const btn = document.getElementById('divineBtn');
     const btnText = btn.querySelector('.btn-text');
     const originalText = btnText ? btnText.textContent : '起卦';
 
-    const settings = loadSettings();
     const startedAt = new Date();
     const readingContext = {
         method: settings.method,
@@ -55,11 +72,19 @@ async function divine() {
     btn.disabled = true;
     if (btnText) btnText.textContent = '演卦';
 
+    const session = _activeDivination = new AbortController();
+    let finishSession;
+    session.finished = new Promise(resolve => { finishSession = resolve; });
+    if (typeof scheduleAppNavigation === 'function') scheduleAppNavigation();
+    const brand = document.getElementById('homeBtn');
+    if (brand) brand.inert = false;
     let ritual = null;
     try {
         // 问题从输入框升到顶栏挂着，结果出来时落成「所问」标题
         if (typeof carryQuestion === 'function') carryQuestion(question);
-        await showInvocation();
+        await showInvocation(session.signal, question);
+        if (session.confirmation) await session.confirmation;
+        if (session.signal.aborted) return;
 
         if (typeof setPageView === 'function') setPageView('ritual');
         resultArea.innerHTML = '<div class="ritual-stage" id="ritualStage"></div>';
@@ -90,14 +115,20 @@ async function divine() {
         let chosenCard = null;
         if (ritualMode !== 'none') {
             ritual = new HexRitual(stage, gua, hexLines, change, settings.method, ritualMode, ritualNote(settings.method, now, nums));
+            session.ritual = ritual;
             // 仪式与「跳过」信号竞速：点跳过即直奔结果，不触碰内部动画时序
             let skipped = false;
-            const skipPromise = new Promise(res => { ritual._onSkip = () => { skipped = true; ritual.abort(); res(); }; });
+            const skipPromise = new Promise(res => {
+                ritual._onSkip = () => { skipped = true; ritual.abort(); res(); };
+                session.signal.addEventListener('abort', res, { once: true });
+            });
             await Promise.race([ritual.run(), skipPromise]);
             // 跳过时也让圆图上对应的那一卦飞到结果页
             chosenCard = skipped ? { cosmosValue: ritual.value } : ritual.chosenCard;
         }
 
+        if (session.confirmation) await session.confirmation;
+        if (session.signal.aborted) return;
         // 先落库拿到唯一 ID，自动 AI 解读和重试都绑定本条记录。
         readingContext.historyId = saveToHistory(question, gua, fullBin, hexLines, change, readingContext);
         readingContext.fresh = !!readingContext.historyId;   // 刚收进牌册：结果页的卦落定后，牌册挂签盖上新的数
@@ -115,9 +146,19 @@ async function divine() {
         showToast('这一卦没起成，再试一次', 'error');
         console.error(error);
     } finally {
+        if (session.signal.aborted) {
+            if (typeof dropQuestionCarry === 'function') dropQuestionCarry();
+            resultArea.innerHTML = '';
+            if (typeof setPageView === 'function') setPageView('home');
+            if (typeof Cosmos !== 'undefined') Cosmos.toCircle();
+            if (typeof playHomeEnter === 'function') playHomeEnter(150);
+        }
         btn.disabled = false;
         if (btnText) btnText.textContent = originalText;
+        if (typeof syncDivineButton === 'function') syncDivineButton(loadSettings());
+        _activeDivination = null;
         _divineRunning = false;
+        finishSession();
     }
 }
 
@@ -201,7 +242,7 @@ const TIPS = {
     dongyao: moving => moving
         ? '老阳会变为阴爻，老阴会变为阳爻，称为动爻。卦画旁标「动 →」的即是动爻，箭头后是变后的爻。'
         : '老阳、老阴会阴阳互变，称为动爻。这一卦六爻皆为少阳或少阴，没有动爻。',
-    zhigua: '本卦的动爻全部阴阳互变，即得之卦。本卦看眼下，之卦看变化；点卦画下方「之卦」可切换。',
+    zhigua: '本卦的动爻全部阴阳互变，即得之卦。本卦看眼下，之卦看变化。卦画可以切换查看，主断仍按这次起卦的动爻取辞。',
     xiang: '出自《周易·大象传》，先讲上下两卦的景象，再讲处事之道。首页「今日一卦」旁的句子也出自这里。',
     fangtu: '先天六十四卦方图，排成八行八列。同一行下卦相同，同一列上卦相同，左上为坤，右下为乾。',
     liuyao(hexLines, at, fromZhi) {
@@ -283,10 +324,9 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
     const zhi = change.hasChange ? change.changeGua : null;
     const v = shaoValue(fullBin || guaBinary(gua));
 
-    // 印章是每一卦固定的粗略标注，既不看动爻，也不等于卦辞（比如困卦标凶，卦辞却是亨）。
-    // 所以它不再当结论盖在卦名旁：缩成一枚淡色小印，注明说的是本卦的底色，结论交给主断
+    // 吉凶标注只描述本卦，切换到之卦时让位给卦画说明。
     const sealMoving = change.changingYaos.length > 0;
-    const sealHtml = `<span class="seal-wrap aside"><span class="verdict-seal ${verdict}" aria-label="本卦${verdictText[verdict]}"><span>${verdictText[verdict]}</span></span><span class="seal-note">${term('本卦吉凶', TIPS.seal)}${sealMoving ? '<br>不含动爻' : ''}</span></span>`;
+    const sealHtml = `<span class="result-seal">${term(`本卦标注 · ${verdictText[verdict]}`, TIPS.seal)}</span>`;
     // 主断取的就是本卦卦辞时（静卦、三爻动），卦名下面那行卦辞不再重复显示
     const titleInMain = mainReading.lines.some(l => l.text === gua[1] && l.from.startsWith('本卦'));
     // 主断是这一卦对所问的回答：辞放大，出处和取法缩成两行小字。
@@ -313,9 +353,8 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
         // 每一行自己带着那一根爻（阴阳、动爻朱色），不再另画一个卦：左栏已经有大卦画了
         // 点一行展开这一爻的白话，再点收起（键盘回车、空格也行）；没有白话的不能点
         const plain = yaoPlain[i] || '';
-        const open = plain ? ` tabindex="0" role="button" aria-expanded="false" aria-controls="yaoPlain${i}"` : '';
-        return `<li class="yao-item${isChanging ? ' changing' : ''}${plain ? ' has-plain' : ''}" data-i="${i}"${open}>
-<span class="yao-mark ${isYang ? 'yang' : 'yin'}" aria-hidden="true"></span><span class="yao-name">${yaoName}</span><span class="yao-text">${yaoText}</span><span class="yao-type">${i === typeTipAt ? term(YAO_TYPE_CN[line], TIPS.yaotype(line, readingContext.method)) : YAO_TYPE_CN[line]}${isChanging ? '，动' : ''}</span>${plain ? `<span class="yao-plain" id="yaoPlain${i}"><span>${plain}</span></span>` : ''}</li>`;
+        return `<li class="yao-item${isChanging ? ' changing' : ''}${plain ? ' has-plain' : ''}" data-i="${i}">
+<span class="yao-mark ${isYang ? 'yang' : 'yin'}" aria-hidden="true"></span><span class="yao-name">${yaoName}</span><span class="yao-text">${yaoText}</span><span class="yao-type">${i === typeTipAt ? term(YAO_TYPE_CN[line], TIPS.yaotype(line, readingContext.method)) : YAO_TYPE_CN[line]}${isChanging ? '，动' : ''}</span>${plain ? `<button type="button" class="yao-expand" aria-label="${yaoName}白话" aria-expanded="false" aria-controls="yaoPlain${i}"></button><span class="yao-plain" id="yaoPlain${i}" aria-hidden="true"><span>${plain}</span></span>` : ''}</li>`;
     }).join('');
 
     // 卦象、之卦两段都先贴《象传》原文，再接白话：白话就是照着这句象辞写的
@@ -346,43 +385,42 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
     resultArea.dataset.gua = gua[0];
     // 别人分享来的一卦：顶上注明，回首页的按钮改叫「我也问一卦」；看自己的卦时去掉地址栏里分享的参数
     const shared = !!readingContext.shared;
-    if (!shared && typeof clearShareParams === 'function') clearShareParams();
-    if (typeof setPageView === 'function') setPageView('result');
+    if (!shared && (typeof _navigation === 'undefined' || !_navigation) && typeof clearShareParams === 'function') clearShareParams();
+    if (typeof setPageView === 'function') setPageView('result', shared);
 
     resultArea.innerHTML = `
 <div class="result entering">
   <div class="result-bar" style="--d:0"><button class="back-link" id="backHomeBtn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>${shared ? '我也问一卦' : '回到起卦'}</button>${shared ? '<span class="shared-note">朋友分享的一卦</span>' : ''}</div>
-  <div class="result-question" style="--d:1"><span class="rq-label">所问</span><h1>${question ? escHtml(question) : '心中所念'}</h1></div>
+  ${readingContext.method === 'natal' && !question ? '<h1 class="sr-only">本命卦</h1>' : `<div class="result-question${question && question.length > 32 ? ' long' : ''}" style="--d:1"><span class="rq-label">所问</span><h1>${question ? escHtml(question) : '心中所念'}</h1></div>`}
   <div class="reading-layout">
     <aside class="result-header">
       <figure class="glyph-figure">
         <div class="result-glyph${sourceCard ? ' awaiting' : ''}" id="resultGlyph" data-v="${v}">${buildHexBars(hexLines, change.changingYaos, 'hx-big')}</div>
         ${buildCallouts(hexLines, change.changingYaos)}
       </figure>
-      ${zhi ? `<div class="ben-zhi" role="group" aria-label="切换本卦与之卦" style="--d:4">
-        <button type="button" class="bz-opt" id="benBtn" aria-pressed="true">本卦<b>${gua[0]}</b></button>
-        <button type="button" class="bz-opt" id="zhiBtn" aria-pressed="false">之卦<b>${zhi[0]}</b></button>
+      <header class="reading-head" style="--d:2">
+        <div class="reading-name-row"><h2 class="hex-name" id="glyphName" aria-live="polite">${gua[0]}</h2>${sealHtml}</div>
+      </header>
+      ${zhi ? `<div class="ben-zhi" role="group" aria-label="切换卦画" aria-describedby="glyphSwitchNote" style="--d:4">
+        <button type="button" class="bz-opt" id="benBtn" aria-controls="resultGlyph" aria-pressed="true">本卦<b>${gua[0]}</b></button>
+        <button type="button" class="bz-opt" id="zhiBtn" aria-controls="resultGlyph" aria-pressed="false">之卦<b>${zhi[0]}</b></button>
         <span class="bz-mark" aria-hidden="true"></span>
-      </div>` : '<p class="zhi-none" style="--d:4">这一卦没有动爻，不产生之卦</p>'}
-      <dl class="title-block tb-result" style="--d:5">
-        ${titleBlockCells(gua, v, `<div><dt>起卦</dt><dd>${methodText}</dd></div>`)}
-        <div class="tb-wide"><dt>时间</dt><dd>${readingContext.date ? escHtml(String(readingContext.date)) : '—'}</dd></div>
-      </dl>
+      </div><p class="glyph-switch-note" id="glyphSwitchNote">切换卦画可对照动爻，主断保持不变</p>` : '<p class="zhi-none" style="--d:4">这一卦没有动爻</p>'}
     </aside>
     <article class="reading" id="readingColumn">
-      <header class="reading-head" style="--d:2">
-        <div class="reading-name-row"><h2 class="hex-name">${gua[0]}</h2>${sealHtml}</div>
-        <p class="hex-title"${titleInMain ? ' hidden' : ''}>${gua[1]}</p>
-      </header>
       ${mainHtml}
       <div class="reading-sheet">
-      <section class="block" style="--d:4"><h3>卦象</h3>${xiangSrc(gua[0], term('象曰', TIPS.xiang))}<p class="analysis-list">${analysisHtml}</p></section>
+      <section class="block" style="--d:4"><h3>卦象</h3>${titleInMain ? '' : `<p class="hex-title">${gua[1]}</p>`}${xiangSrc(gua[0], term('象曰', TIPS.xiang))}<p class="analysis-list">${analysisHtml}</p></section>
       ${changeHtml.replace('<section class="block change-section">', '<section class="block change-section" style="--d:5">')}
       ${aiHtml.replace('<section class="block card-ai"', '<section style="--d:5" class="block card-ai"')}
       <section class="block yao-details" style="--d:6"><h3>${term('六爻', TIPS.liuyao(hexLines, mainReading.at, /^[四五]爻动$/.test(mainReading.rule)))} <span class="rule-tag">自上而下${yaoPlain.length ? '，点击任意一爻看白话' : ''}</span></h3>
         <ol class="yao-list">${yaoHtml}</ol>
       </section>
       </div>
+      <dl class="title-block tb-result" style="--d:5">
+        ${titleBlockCells(gua, v, `<div><dt>起卦</dt><dd>${methodText}</dd></div>`)}
+        <div class="tb-wide"><dt>时间</dt><dd>${readingContext.date ? escHtml(String(readingContext.date)) : '—'}</dd></div>
+      </dl>
       <div class="result-actions" style="--d:7">
         <button class="btn btn-primary" id="shareBtn">生成起卦签</button>
         <button class="btn" id="linkBtn" aria-expanded="false" aria-controls="linkPanel">分享链接</button>
@@ -438,6 +476,7 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
         if (header.querySelectorAll) header.querySelectorAll('.co-name, .co-note').forEach(n => {
             n.textContent = on ? n.dataset.zhi : n.dataset.ben;
         });
+        resultArea.querySelector('#glyphName').textContent = on ? zhi[0] : gua[0];
         benBtn.setAttribute('aria-pressed', String(!on));
         zhiBtn.setAttribute('aria-pressed', String(on));
     };
@@ -452,14 +491,12 @@ function renderResult(gua, hexLines, change, question, fullBin, sourceCard, save
         const toggleYao = li => {
             const on = !li.classList.contains('open');
             li.classList.toggle('open', on);
-            li.setAttribute('aria-expanded', String(on));
+            li.querySelector('.yao-expand').setAttribute('aria-expanded', String(on));
+            li.querySelector('.yao-plain').setAttribute('aria-hidden', String(!on));
         };
         yaoList.addEventListener('click', e => {
             const li = e.target.closest('.yao-item.has-plain');
             if (li && !e.target.closest('.term')) toggleYao(li);
-        });
-        yaoList.addEventListener('keydown', e => {
-            if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('has-plain')) { e.preventDefault(); toggleYao(e.target); }
         });
     }
 
@@ -526,6 +563,9 @@ function flipToNumbers(on, opts) {
     const front = document.getElementById('qFront'), back = document.getElementById('qBack');
     if (front) front.inert = on;
     if (back) { back.inert = !on; back.setAttribute('aria-hidden', String(!on)); }
+    const settings = loadSettings();
+    if (typeof syncDivineButton === 'function') syncDivineButton(settings);
+    if (typeof renderMethodHint === 'function') renderMethodHint(settings);
     if (opts && opts.quiet) return;
     const target = document.getElementById(on ? 'numA' : 'question');
     // 等翻过一半、那一面露出来了再挪焦点（藏着的那一面拿不到焦点）
